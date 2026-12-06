@@ -1,0 +1,15 @@
+{
+  "name": "nazobako",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "箱を開けて飾る3Dの放置ゲーム（なぞ箱屋）",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test tests/logic.test.mjs",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "three": "0.170.0"
+  }
+}
