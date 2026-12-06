@@ -60,7 +60,7 @@ try {
       if (has && !guarded) {
         // 本物のスワイプで受ける
         guarded = true;
-        const dir = await p.evaluate(() => { const a = window.__rpg.battle.atk; a.dur = 60000; a.t0 = performance.now() - 59800; a.strike = performance.now() + 200; return a.dir; });
+        const dir = await p.evaluate(() => { const a = window.__rpg.battle.atk; a.dur = 60000; a.t0 = performance.now() - 59700; a.strike = performance.now() + 320; return a.dir; });
         const v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
         await p.mouse.move(195, 500); await p.mouse.down(); await p.mouse.move(195 + v[0] * 80, 500 + v[1] * 80, { steps: 3 }); await p.mouse.up();
         const res = await p.evaluate(() => window.__rpg.battle.atk && window.__rpg.battle.atk.res);
@@ -78,6 +78,7 @@ try {
   await p.evaluate(() => window.__rpg._setLoot && window.__rpg._setLoot());
   for (let i = 0; i < 3; i++) { const c = await p.evaluate(() => window.__rpg.boxCenter()); await p.mouse.click(c.x, c.y); await p.waitForTimeout(400); }
   await p.waitForSelector('#bEquip', { timeout: 6000 }).catch(() => fail('開けると装備の札が出る'));
+  if (await p.$('#bSell')) fail('箱を開けたその場では売れない');
   await p.click('#bEquip');
   await p.waitForTimeout(300);
   if (await p.evaluate(() => window.__rpg.state.player.gear.weapon.base) !== 'saber') fail('装備すると武器が替わる');
@@ -105,6 +106,16 @@ try {
   await p.click('#sheetBody .btn.green');
   await p.waitForTimeout(300);
   if (await p.evaluate(() => window.__rpg.state.shelf.length) !== 1) fail('棚に飾れる');
+  // 商店で持ち物を売る
+  await p.evaluate(() => { window.__rpg.state.bag.push({ uid: 'ts', kind: 'key', grade: 0, size: 'S', market: 'r1', v0: 40, repairs: 0, scar: false, dirt: 0.5, tint: 0, seed: 4 }); });
+  await p.click('#panel button:has-text("戻る")');
+  await p.waitForTimeout(300);
+  await p.click('[data-t="商店"]').catch(() => fail('町に商店がある'));
+  const n0 = await p.evaluate(() => window.__rpg.state.bag.length), m0 = await p.evaluate(() => window.__rpg.state.money);
+  await p.click('#sheetBody .ibox .slot');
+  await p.click('#bSellSel');
+  if (await p.evaluate(() => window.__rpg.state.bag.length) !== n0 - 1 || !(await p.evaluate(() => window.__rpg.state.money) > m0)) fail('商店で持ち物を売れる');
+  await p.click('#sheetClose');
   // 読み直しても残る
   await p.waitForTimeout(500);
   await p.evaluate(() => window.__rpg._save && window.__rpg._save());

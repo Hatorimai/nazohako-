@@ -124,7 +124,7 @@ export function rollEnemy(road, rng, opts = {}) {
   const size = boss ? 'L' : pickW(['S', 'M', 'L'], s => (s === 'M' ? 5 : s === 'S' ? 3 : 1.5), rng);
   const gold = Math.round((8 + lv * 7) * R.mult ** 0.5 * A.gold * (boss ? 4 : 1) * (0.8 + rng() * 0.4));
   return {
-    id: uid(rng), road: R.id, arch, lv, boss, name: boss ? R.boss.n : `${A.n}の${pickOne(FIRST_NAMES, rng)}`,
+    id: uid(rng), road: R.id, arch, lv, boss, name: boss ? R.boss.n : A.monster ? A.n : `${A.n}の${pickOne(FIRST_NAMES, rng)}`,
     hp: st.maxHp, ...st, bleed: false, stun: false, gold, box: { look: R.box, size, seed: Math.floor(rng() * 1e9) },
     hint: null, seed: Math.floor(rng() * 1e9),
   };
@@ -214,8 +214,7 @@ export function step(state, rng) {
     return { type: 'enemy', enemy: rollEnemy(road, rng, { boss }) };
   }
   const r = rng();
-  if (r < 0.35) return { type: 'coins', value: Math.round((3 + roadOf(road).lv[0] * 3) * roadOf(road).mult ** 0.5 * d.gold * (0.6 + rng() * 0.8)) };
-  if (r < 0.45) return { type: 'herb', herb: rng() < 0.6 ? 'salve' : 'styptic' };
+  if (r < 0.15) return { type: 'herb', herb: rng() < 0.6 ? 'salve' : 'styptic' };
   return { type: 'quiet' };
 }
 export function bossRate(state) {

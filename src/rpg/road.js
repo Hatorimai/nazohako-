@@ -110,6 +110,44 @@ function rock(r) {
   m.scale.set(1.3, 0.7, 1); m.rotation.y = r() * 3; m.position.y = 0.05;
   const g = new THREE.Group(); g.add(m); return g;
 }
+function bamboo(r, col) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).offsetHSL(0, 0, 0.05), roughness: 0.6 });
+  const node = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).offsetHSL(0, -0.1, -0.08), roughness: 0.7 });
+  const leaf = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).offsetHSL(0.02, 0, 0.02), roughness: 0.9, flatShading: true });
+  const n = 5 + Math.floor(r() * 5);
+  for (let i = 0; i < n; i++) {
+    const h = 3 + r() * 2.5, x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9;
+    const c = mesh(new THREE.CylinderGeometry(0.035, 0.045, h, 8), m, x, h / 2, z); c.rotation.z = (r() - 0.5) * 0.08; g.add(c);
+    for (let k = 1; k < h / 0.45; k++) { const nd = mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.025, 8), node, x, k * 0.45, z); nd.castShadow = false; g.add(nd); }
+    for (let k = 0; k < 3; k++) { const l = mesh(new THREE.ConeGeometry(0.22, 0.6, 5), leaf, x + (r() - 0.5) * 0.4, h - 0.3 - k * 0.5, z + (r() - 0.5) * 0.4); l.rotation.z = (r() - 0.5) * 1.5; g.add(l); }
+  }
+  return g;
+}
+function deadTree(r, col) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).offsetHSL(0, -0.1, 0.02), roughness: 0.95, flatShading: true });
+  const h = 1.6 + r() * 1.4;
+  g.add(mesh(new THREE.CylinderGeometry(0.05, 0.12, h, 6), m, 0, h / 2));
+  for (let i = 0; i < 5; i++) {
+    const y = h * (0.45 + r() * 0.5), l = 0.4 + r() * 0.6, a = r() * PI * 2;
+    const b = mesh(new THREE.CylinderGeometry(0.015, 0.04, l, 5), m, Math.cos(a) * l * 0.35, y + l * 0.3, Math.sin(a) * l * 0.35);
+    b.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); g.add(b);
+  }
+  return g;
+}
+// 鳥居（道をまたぐ）
+function torii(col = 0xa8281a) {
+  const g = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 });
+  const blk = new THREE.MeshStandardMaterial({ color: 0x141012, roughness: 0.6 });
+  for (const x of [-1.05, 1.05]) { g.add(mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.3, 12), red, x, 1.15, 0)); g.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.14, 12), blk, x, 0.07, 0)); }
+  g.add(mesh(new THREE.BoxGeometry(2.4, 0.09, 0.12), red, 0, 1.85, 0));
+  const top = mesh(new THREE.BoxGeometry(2.9, 0.12, 0.2), blk, 0, 2.3, 0); g.add(top);
+  g.add(mesh(new THREE.BoxGeometry(2.7, 0.1, 0.16), red, 0, 2.2, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.12, 0.38, 0.1), red, 0, 2.03, 0));
+  return g;
+}
 // 石灯籠（ほのかに光る）
 function lantern() {
   const g = new THREE.Group();
@@ -206,7 +244,7 @@ function makeTown() {
   const stallLamp = new THREE.PointLight(0xffc880, 2.4, 2.6, 1.6); stallLamp.position.set(0, 1.35, 0.4); stall.add(stallLamp);
   // 木と灯籠
   const tr = rngOf(5);
-  for (const [x, z] of [[-3.2, -1.6], [3.0, -1.8], [-4.4, -0.6], [4.2, -0.3], [-2.6, -4.6], [2.2, -4.8]]) { const t = tree(tr, 0x1e3a2a); t.position.set(x, 0, z); town.add(t); }
+  for (const [x, z] of [[-3.2, -1.6], [3.0, -1.8], [-4.4, -0.6], [4.2, -0.3], [-2.6, -4.6], [2.2, -4.8]]) { const t = tree(tr, 0x7a2a18); t.position.set(x, 0, z); town.add(t); }
   const l1 = lantern(); l1.position.set(-0.2, 0, -1.6); town.add(l1);
   const l2 = lantern(); l2.position.set(2.6, 0, -0.6); town.add(l2);
   const sign = signpost(); sign.position.set(3.2, 0, 0.6); town.add(sign);
@@ -272,7 +310,10 @@ export function createRoad(canvas) {
     const side = () => (r() < 0.5 ? -1 : 1);
     const zr = () => ZMIN + r() * SPAN;
     const add = (o, x, z) => { o.position.set(x, 0, z); scroller.add(o); deco.push({ o, z }); };
-    for (let i = 0; i < 44; i++) { const x = side() * (1.7 + r() * 6); add(r() < 0.45 ? pine(r, col) : tree(r, col), x, zr()); }
+    const flora = R ? R.flora : 'pine';
+    const plant = () => (flora === 'bamboo' ? (r() < 0.8 ? bamboo(r, col) : pine(r, 0x1e3a2a)) : flora === 'dead' ? (r() < 0.7 ? deadTree(r, col) : pine(r, 0x1a221e)) : flora === 'maple' ? (r() < 0.7 ? tree(r, col) : pine(r, 0x1e3428)) : (r() < 0.6 ? pine(r, col) : tree(r, col)));
+    for (let i = 0; i < 44; i++) { const x = side() * (2.2 + r() * 6); add(plant(), x, zr()); }
+    for (let i = 0; i < 2; i++) add(torii(flora === 'dead' ? 0x5a1a1a : 0xa8281a), 0, ZMIN + 4 + i * SPAN / 2);
     for (let i = 0; i < 8; i++) add(lantern(), (i % 2 ? 1 : -1) * 1.2, ZMIN + i * (SPAN / 8) + r());
     for (let i = 0; i < 14; i++) add(rock(r), side() * (1.1 + r() * 2), zr());
     for (let i = 0; i < 5; i++) { const f = fence(r); f.rotation.y = PI / 2; add(f, side() * 1.45, zr()); }
@@ -406,11 +447,13 @@ export function createRoad(canvas) {
     grassMat.color.copy(new THREE.Color(R.tree)).lerp(new THREE.Color(R.ground), 0.4).offsetHSL(0, 0, 0.06);
     roadM.color.copy(new THREE.Color(R.ground)).lerp(new THREE.Color(0xffffff), 0.55);
     if (decoRoad !== R) buildDeco(R);
-    flyM.color.setHex(R.id === 'r6' ? 0xa08aff : R.id === 'r4' ? 0x8ae8ff : 0xd8ff8a);
+    flyM.color.setHex(R.flora === 'dead' ? (R.id === 'r6' ? 0xa08aff : 0xff5a3a) : R.flora === 'maple' ? 0xff8a4a : R.flora === 'bamboo' ? 0xd8ff8a : 0xbfd8ff);
+    scene.fog.near = R.id === 'r3' ? 3 : 7; scene.fog.far = R.id === 'r3' ? 14 : 22;
   }
   function setTown(on) {
     town.visible = on; scroller.visible = !on;
     if (on) {
+      scene.fog.near = 7; scene.fog.far = 22;
       sky.material.map = skyTex('#0c1220', '#26304a'); sky.material.needsUpdate = true;
       scene.fog.color.setHex(0x1e2638); grassMat.color.setHex(0x3a4a30);
     }
@@ -432,6 +475,8 @@ export function createRoad(canvas) {
     for (const d of deco) {
       const z = (((d.z + scrollX - ZMIN) % SPAN) + SPAN) % SPAN + ZMIN;
       d.o.position.z = z;
+      // カメラのすぐ前（右手前）の物は隠す。人物が見えなくなるため
+      d.o.visible = !(z > 0.6 && d.o.position.x > 0.6) && z < 3.5;
       if (d.o.userData.fire) d.o.userData.fire.material.emissiveIntensity = 2 + Math.sin(time * 9 + d.z) * 0.25;
     }
     for (let i = 0; i < flyN; i++) {

@@ -133,5 +133,6 @@ test('1 歩ごとの出来事', () => {
   const rng = rngOf(9);
   const kinds = {};
   for (let i = 0; i < 2000; i++) kinds[R.step(s, rng).type] = 1;
-  for (const k of ['enemy', 'coins', 'herb', 'quiet']) assert.ok(kinds[k], k);
+  for (const k of ['enemy', 'herb', 'quiet']) assert.ok(kinds[k], k);
+  assert.ok(!kinds.coins, '歩いてもお金は出ない');
 });

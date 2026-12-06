@@ -171,8 +171,8 @@ function townPanel() {
       tb('宿', innNeed ? `${yen(R.innCost(p))}円で休む` : '元気', innSheet, innNeed),
       tb('修行', p.pts ? `点が ${p.pts}` : `Lv ${p.lv}`, trainSheet, p.pts > 0 || (slotsOpen > p.perks.length && p.perkOwned.length > p.perks.length)),
       tb('鍛冶', '装備を鍛える', forgeSheet),
-      tb('道具屋', `傷薬 ${S.herbs.salve}・止血 ${S.herbs.styptic}`, shopSheet),
-      tb('装備', `袋 ${S.bag.length}/${BAG_MAX}`, gearSheet),
+      tb('商店', '売る・薬を買う', shopSheet),
+      tb('持ち物', `${S.bag.length}/${BAG_MAX}`, invSheet),
       tb('棚', `${S.shelf.length}/${S.slots}`, shelfMode),
       tb('図鑑', `${Object.keys(S.book).length}/${KINDS.length}`, bookSheet),
       tb('記録', `${S.wins}勝`, recordSheet),
@@ -298,62 +298,73 @@ function equip(g) {
   const old = p.gear[g.slot];
   p.gear[g.slot] = g;
   S.bag = S.bag.filter(x => x !== g && x.uid !== g.uid);
-  if (old) S.bag.unshift(old);
+  if (old) S.bag.push(old);
   if (g.slot === 'weapon') player.setWeapon(g.base);
   clampHp();
   SND.place();
 }
 
-function gearSheet() {
+// ---------- 持ち物の箱 ----------
+// マス目の一覧。町の外では見る・装備する・使うだけ。売るのは町の商店で。
+const GRADE_COL = ['#b8ae98', '#6ab4f0', '#f0c040', '#ff7ad0'];
+function itemName(x) { return isGear(x) ? R.gearName(x) : kindOf(x.kind).n; }
+function itemPrice(x) { return isGear(x) ? R.gearValue(x) : R.itemValue(x); }
+function itemImg(x) { return isGear(x) ? gearThumb(x) : itemThumb(x); }
+function cellOf(x, sel, onclick, tag) {
+  return h('button', { class: `slot ${sel ? 'sel' : ''}`, style: x ? `--gc:${GRADE_COL[x.grade]}` : '', onclick, disabled: !x }, x ? h('img', { src: itemImg(x), alt: '' }) : null, tag ? h('i', {}, tag) : null);
+}
+function bagGrid(selUid, pick) {
+  const cells = [];
+  for (let i = 0; i < BAG_MAX; i++) { const x = S.bag[i]; cells.push(cellOf(x, x && x.uid === selUid, x ? () => { SND.tap(); pick(x); } : null)); }
+  return h('div', { class: 'ibox' }, ...cells);
+}
+function detail(x, buttons) {
+  if (!x) return h('div', { class: 'idetail empty' }, 'マスを押すと、中身が見られる');
+  return h('div', { class: 'idetail' },
+    h('div', { class: 'ih' }, h('img', { src: itemImg(x), alt: '' }), h('div', {}, h('b', {}, itemName(x)), ' ', h('span', { class: `grade g${x.grade}` }, (isGear(x) ? GRADES : IGRADES)[x.grade].n), x.scar ? h('span', { class: 'grade scar' }, '傷') : '',
+      h('small', {}, isGear(x) ? `${slotName(x.slot)}・${gearLine(x)}` : `品・値打ち ${yen(R.itemValue(x))}円`))),
+    isGear(x) ? compare(x) : null,
+    buttons.length ? h('div', { class: 'row' }, ...buttons) : null);
+}
+function invSheet() {
+  let sel = null;
   sheet(render => {
     const p = S.player, d = R.derived(p);
-    const gearRows = S.bag.filter(isGear);
-    const items = S.bag.filter(x => !isGear(x));
+    if (sel && !S.bag.includes(sel)) sel = null;
     return [
-      h('h3', {}, '装備'),
-      h('div', { class: 'stats' },
-        h('div', {}, '最大体力', h('b', {}, d.maxHp)), h('div', {}, '攻撃', h('b', {}, Math.round(d.atk))),
-        h('div', {}, '守り', h('b', {}, Math.round(d.def))), h('div', {}, '連撃', h('b', {}, `${d.combo} 回`)),
-      ),
-      ...['weapon', 'armor', 'charm'].map(s => {
-        const g = p.gear[s];
-        return h('div', { class: 'lrow' }, g ? h('img', { src: gearThumb(g), alt: '' }) : h('img', { alt: '' }),
-          h('div', { class: 'tx' }, `${slotName(s)}：`, g ? R.gearName(g) : 'なし', g ? ' ' : '', g ? gradeTag(g) : '', h('small', {}, g ? gearLine(g) : '箱から出ることがある')));
-      }),
-      h('h4', {}, '袋の装備', h('span', {}, `袋 ${S.bag.length}/${BAG_MAX}`)),
-      gearRows.length ? null : h('p', { class: 'lead' }, 'まだ何もない。相手の箱を奪おう。'),
-      ...gearRows.map(g => h('div', { class: 'lrow' }, h('img', { src: gearThumb(g), alt: '' }),
-        h('div', { class: 'tx' }, R.gearName(g), ' ', gradeTag(g), h('small', {}, `${slotName(g.slot)}・${gearLine(g)}`), compare(g)),
-        h('div', { class: 'bs' },
-          h('button', { class: 'btn green', 'data-equip': g.uid, onclick: () => { equip(g); save(); render(); } }, '装備'),
-          h('button', { class: 'btn ghost', onclick: () => { sellBag(g); render(); } }, `売る`, h('small', {}, `${yen(R.gearValue(g))}円`))),
-      )),
-      items.length ? h('h4', {}, '袋の品', h('span', {}, '棚に飾るか、道具屋で売る')) : null,
-      ...items.map(it => h('div', { class: 'lrow' }, h('img', { src: itemThumb(it), alt: '' }),
-        h('div', { class: 'tx' }, kindOf(it.kind).n, ' ', h('span', { class: `grade g${it.grade}` }, IGRADES[it.grade].n), h('small', {}, `${yen(R.itemValue(it))}円`)),
-        h('button', { class: 'btn ghost', onclick: () => { sellBag(it); render(); } }, '売る'))),
+      h('h3', {}, '持ち物', h('span', { class: 'cnt' }, `${S.bag.length} / ${BAG_MAX}`)),
+      h('div', { class: 'eqrow' }, ...['weapon', 'armor', 'charm'].map(sl => {
+        const g = p.gear[sl];
+        return h('div', { class: 'eq' }, cellOf(g, false, null, slotName(sl)), h('small', {}, g ? R.gearName(g) : 'なし'));
+      })),
+      h('div', { class: 'stats four' },
+        h('div', {}, '体力', h('b', {}, d.maxHp)), h('div', {}, '攻撃', h('b', {}, Math.round(d.atk))),
+        h('div', {}, '守り', h('b', {}, Math.round(d.def))), h('div', {}, '連撃', h('b', {}, d.combo))),
+      detail(sel, sel && isGear(sel) ? [h('button', { class: 'btn green', 'data-equip': sel.uid, onclick: () => { equip(sel); toast(h('b', {}, R.gearName(sel)), ' を身につけた'); sel = null; save(); render(); } }, '装備する')] : []),
+      bagGrid(sel && sel.uid, x => { sel = x; render(); }),
+      h('p', { class: 'lead' }, mode === 'town' || mode === 'shelf' ? '売るのは「商店」で。品は「棚」に飾れる。' : '売るのは町に帰ってから、商店で。'),
     ];
   });
-  onSheetClose = townPanel;
+  if (mode === 'town') onSheetClose = townPanel;
 }
-function sellBag(x) {
-  const v = isGear(x) ? R.gearValue(x) : R.itemValue(x);
-  S.bag = S.bag.filter(y => y !== x);
-  earn(v); SND.coins(3); toast(`売った +`, h('b', {}, `${yen(v)}円`)); hud(); save();
-}
-
 function shopSheet() {
+  let sel = null;
   sheet(render => {
     const price = k => Math.round(HERBS[k].price * (1 + S.player.lv * 0.12));
+    if (sel && !S.bag.includes(sel)) sel = null;
     const items = S.bag.filter(x => !isGear(x));
-    const total = items.reduce((a, it) => a + R.itemValue(it), 0);
+    const totalItems = items.reduce((a, it) => a + R.itemValue(it), 0);
+    const sell = x => { const v = itemPrice(x); S.bag = S.bag.filter(y => y !== x); earn(v); SND.coins(4); toast('売った +', h('b', {}, `${yen(v)}円`)); hud(); save(); };
     return [
-      h('h3', {}, '道具屋'),
+      h('h3', {}, '商店'),
+      h('h4', {}, '持ち物を売る', h('span', {}, `${S.bag.length} / ${BAG_MAX}`)),
+      detail(sel, sel ? [h('button', { class: 'btn gold', id: 'bSellSel', onclick: () => { sell(sel); sel = null; render(); } }, '売る', h('small', {}, `+${yen(itemPrice(sel))}円`))] : []),
+      bagGrid(sel && sel.uid, x => { sel = x; render(); }),
+      items.length ? h('div', { class: 'row' }, h('button', { class: 'btn gold', id: 'bSellAll', onclick: () => { S.bag = S.bag.filter(isGear); earn(totalItems); SND.coins(6); toast('品をまとめて売った +', h('b', {}, `${yen(totalItems)}円`)); hud(); save(); render(); } }, `品をまとめて売る（装備は残す）`, h('small', {}, `+${yen(totalItems)}円`))) : null,
+      h('h4', {}, '薬を買う'),
       ...Object.keys(HERBS).map(k => h('div', { class: 'shopRow' },
         h('div', {}, `${HERBS[k].n}（持っている ${S.herbs[k]}）`, h('small', {}, `${HERBS[k].txt}。戦いの中でも使える（1 手使う）`)),
         h('button', { class: 'btn gold', 'data-buy': k, onclick: () => { if (!pay(price(k))) return; S.herbs[k]++; SND.buy(); hud(); save(); render(); } }, '買う', h('small', {}, `${yen(price(k))}円`)))),
-      h('h4', {}, '袋の品を売る', h('span', {}, `${items.length} 個`)),
-      items.length ? h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: () => { S.bag = S.bag.filter(isGear); earn(total); SND.coins(6); toast('まとめて売った +', h('b', {}, `${yen(total)}円`)); hud(); save(); render(); } }, `品をまとめて売る`, h('small', {}, `+${yen(total)}円`))) : h('p', { class: 'lead' }, '品は袋にない。装備は「装備」から売れる。'),
     ];
   });
   onSheetClose = townPanel;
@@ -427,15 +438,13 @@ function displaySheet() {
 function takeDownSheet() {
   sheet(() => [
     h('h3', {}, '棚から下ろす'),
+    h('p', { class: 'lead' }, '下ろした品は持ち物に戻る。売るのは商店で。'),
     ...S.shelf.map(it => h('div', { class: 'lrow' }, h('img', { src: itemThumb(it), alt: '' }),
       h('div', { class: 'tx' }, kindOf(it.kind).n, h('small', {}, `${yen(R.itemValue(it))}円`)),
-      h('div', { class: 'bs' },
-        h('button', { class: 'btn ghost', disabled: S.bag.length >= BAG_MAX, onclick: () => { S.shelf = S.shelf.filter(y => y !== it); S.bag.unshift(it); SND.tap(); save(); closeSheet(); buildShelf(); hud(); shelfMode(); } }, '袋へ'),
-        h('button', { class: 'btn gold', onclick: () => { S.shelf = S.shelf.filter(y => y !== it); earn(R.itemValue(it)); SND.coins(4); save(); closeSheet(); buildShelf(); hud(); shelfMode(); } }, '売る', h('small', {}, `${yen(R.itemValue(it))}円`))),
+      h('button', { class: 'btn ghost', disabled: S.bag.length >= BAG_MAX, onclick: () => { S.shelf = S.shelf.filter(y => y !== it); S.bag.push(it); SND.tap(); save(); closeSheet(); buildShelf(); hud(); shelfMode(); } }, '持ち物へ'),
     )),
   ]);
 }
-
 function bookSheet() {
   let tab = 'item';
   sheet(render => {
@@ -502,6 +511,7 @@ function walkPanel() {
       h('span', { class: 'meter' }, '頭目の気配', h('i', {}, h('u', { style: `width:${Math.min(100, rate * 100)}%` })), `${Math.round(rate * 100)}%`)),
     h('div', { class: 'acts' },
       h('button', { class: 'btn ghost', style: 'background:rgba(20,24,34,.86);color:#eef0f6;box-shadow:inset 0 0 0 1px rgba(200,210,240,.2)', id: 'bHome', onclick: () => { SND.tap(); fade(() => goTown({ instant: true })); } }, '町へ戻る'),
+      h('button', { class: 'btn', id: 'bInv', style: 'background:rgba(20,24,34,.86);color:#eef0f6;box-shadow:inset 0 0 0 1px rgba(200,210,240,.2)', onclick: () => { SND.tap(); invSheet(); } }, '持ち物', h('small', {}, `${S.bag.length}/${BAG_MAX}`)),
       h('button', { class: 'btn', style: 'background:rgba(20,24,34,.86);color:#eef0f6;box-shadow:inset 0 0 0 1px rgba(200,210,240,.2)', disabled: !S.herbs.salve, onclick: () => useHerb('salve', false) }, `傷薬 ${S.herbs.salve}`),
       h('button', { class: 'btn', style: 'background:rgba(20,24,34,.86);color:#eef0f6;box-shadow:inset 0 0 0 1px rgba(200,210,240,.2)', disabled: !S.herbs.styptic || !S.player.bleed, onclick: () => useHerb('styptic', false) }, `止血 ${S.herbs.styptic}`),
     ),
@@ -530,7 +540,6 @@ function doStep() {
   }
   const ev = R.step(S, rng);
   if (ev.type === 'enemy') { meet(ev.enemy); }
-  else if (ev.type === 'coins') { earn(ev.value); SND.coins(3); popAt(headTop(player), `+${yen(ev.value)}円`); }
   else if (ev.type === 'herb') { S.herbs[ev.herb]++; SND.place(); toast('道ばたで ', h('b', {}, HERBS[ev.herb].n), ' を拾った'); walkPanel(); }
   hud(); save();
 }
@@ -970,28 +979,26 @@ function resultCard(title, meta, buttons) {
   save();
   panel(h('div', { class: 'card' }, title, meta, ...[].concat(buttons.length ? [] : [h('div', { class: 'row' }, h('button', { class: 'btn', id: 'bNext', onclick: () => { SND.tap(); closeBox(); } }, '先へ進む'))]), ...buttons));
 }
+function lootButtons(x) {
+  const full = S.bag.length >= BAG_MAX;
+  return [
+    full ? h('button', { class: 'btn ghost', id: 'bLeave', onclick: () => { SND.tap(); toast('持ち物がいっぱいなので、置いていった'); closeBox(); } }, '置いていく', h('small', {}, '持ち物がいっぱい')) : null,
+    h('button', { class: 'btn', id: 'bBag', disabled: full, onclick: () => { S.bag.push(x); SND.place(); toast(h('b', {}, itemName(x)), ' を持ち物に入れた'); closeBox(); } }, '持ち物へ', h('small', {}, `${S.bag.length} / ${BAG_MAX}`)),
+    isGear(x) ? h('button', { class: 'btn green', id: 'bEquip', onclick: () => { equip(x); toast(h('b', {}, R.gearName(x)), ' を身につけた'); closeBox(); } }, '装備する') : null,
+  ];
+}
 function gearCard(g) {
-  const bagFull = S.bag.length >= BAG_MAX;
   resultCard(
     h('h2', {}, R.gearName(g), gradeTag(g)),
     h('div', { class: 'meta' }, `${slotName(g.slot)}・${gearLine(g)}`),
-    [compare(g), h('div', { class: 'row' },
-      h('button', { class: 'btn ghost', id: 'bSell', onclick: () => { earn(R.gearValue(g)); SND.coins(4); hud(); closeBox(); } }, '売る', h('small', {}, `+${yen(R.gearValue(g))}円`)),
-      h('button', { class: 'btn', id: 'bBag', disabled: bagFull, onclick: () => { S.bag.unshift(g); SND.place(); closeBox(); } }, bagFull ? '袋がいっぱい' : '袋へ'),
-      h('button', { class: 'btn green', id: 'bEquip', onclick: () => { equip(g); toast(h('b', {}, R.gearName(g)), ' を身につけた'); closeBox(); } }, '装備する'),
-    )],
+    [compare(g), h('div', { class: 'row' }, ...lootButtons(g))],
   );
 }
 function itemCard(it) {
-  const bagFull = S.bag.length >= BAG_MAX;
-  const v = R.itemValue(it);
   resultCard(
     h('h2', {}, kindOf(it.kind).n, h('span', { class: `grade g${it.grade}` }, IGRADES[it.grade].n), bookNew ? h('span', { class: 'newb' }, '図鑑に新しく') : null),
-    h('div', { class: 'val' }, yen(v), h('small', {}, '円')),
-    [h('div', { class: 'meta' }, '袋に入れておけば、町の戦利品棚に飾れる'), h('div', { class: 'row' },
-      h('button', { class: 'btn', id: 'bBag', disabled: bagFull, onclick: () => { S.bag.unshift(it); SND.place(); closeBox(); } }, bagFull ? '袋がいっぱい' : '袋へ'),
-      h('button', { class: 'btn gold', id: 'bSell', onclick: () => { earn(v); SND.coins(5); hud(); closeBox(); } }, '売る', h('small', {}, `+${yen(v)}円`)),
-    )],
+    h('div', { class: 'meta' }, `値打ち ${yen(R.itemValue(it))}円。町の商店で売れる。棚に飾ることもできる`),
+    [h('div', { class: 'row' }, ...lootButtons(it))],
   );
 }
 function closeBox() {
@@ -1118,6 +1125,11 @@ function frame(now) {
     saveT += dt; if (saveT > 5) { saveT = 0; save(); }
   }
   if (mode === 'walk') {
+    // 持ち物を開いている間は立ち止まる
+    const stop = !$('sheet').hidden;
+    if (stop !== (road.speed === 0)) { road.setSpeed(stop ? 0 : 1.6); player.play(stop ? 'idle' : 'walk'); }
+  }
+  if (mode === 'walk' && road.speed > 0) {
     walkT += dt; footT += dt;
     if (footT > 0.33) { footT = 0; SND.step(); }
     if (walkT > STEP_SEC) { walkT = 0; doStep(); }
@@ -1158,7 +1170,8 @@ boot();
 // 確かめ用（自動テストから使う）
 window.__rpg = {
   get state() { return S; }, get mode() { return mode; }, get phase() { return B && B.phase; }, get battle() { return B; },
-  meet: boss => meet(R.rollEnemy(S.road, rng, { boss: !!boss })),
+  meet: (boss, arch) => { let e = R.rollEnemy(S.road, rng, { boss: !!boss }); if (arch) for (let i = 0; i < 200 && e.arch !== arch; i++) e = R.rollEnemy(S.road, rng, { boss: !!boss }); meet(e); },
+  go: id => { S.road = id; return startRoad(); },
   hit: q => resolveRing(q),
   guard: g => { if (B && B.atk) { B.atk.res = g; B.atk.strike = performance.now(); } },
   _setLoot: () => { if (cur && B) cur.loot = B.loot; },
