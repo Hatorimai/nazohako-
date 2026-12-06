@@ -32,3 +32,12 @@ npm run test:e2e   # 通しの確かめ（Playwright と Chromium が要る）
 ## 公開（Cloudflare Pages）
 
 ビルドの設定は要らない。Framework preset は None、Build command は空、Build output directory は `/`。
+
+## なぞ箱街道（試作・`rpg.html`）
+
+RPG に寄せた版。夜の街道で箱を背負った相手と戦い、奪った箱を開けて装備を育てる。
+
+- 攻撃：縮む輪が白い円に重なった瞬間にタップ（会心・連撃）
+- 防御：相手の番は、輪が重なる瞬間に矢印の向きへスワイプ（ちょうどなら見切って斬り返す）
+- 町：宿・修行（Lv・能力・技 3 枠）・鍛冶（しくじると傷）・道具屋・装備・戦利品棚・図鑑
+- 計算は `src/rpg/logic.js`（`npm test`）、通しの確かめは `npm run test:rpg`

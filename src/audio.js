@@ -98,4 +98,21 @@ export const SND = {
   newKind() { [0, 7, 12, 16, 19, 24].forEach((s, i) => tone({ f: 523 * Math.pow(2, s / 12), dur: 0.4, vol: 0.06, at: i * 0.05, type: 'sine' })); },
   fanfare() { [0, 4, 7, 12, 7, 12, 16, 19, 24].forEach((s, i) => tone({ f: 392 * Math.pow(2, s / 12), dur: 0.35, vol: 0.08, at: i * 0.09, type: 'triangle' })); },
   denied() { tone({ f: 200, f2: 150, dur: 0.15, vol: 0.12, type: 'square' }); buzz(40); },
+  // ---- 街道の戦い ----
+  swing() { noise({ dur: 0.14, vol: 0.14, f: 900, f2: 2600, q: 1.4 }); },
+  hit(crit) {
+    noise({ dur: 0.09, vol: 0.32, f: 1400, f2: 300, q: 0.9 });
+    tone({ f: 150, f2: 60, dur: 0.14, vol: 0.28, type: 'triangle' });
+    if (crit) { ping(1760, 0.08, 0.02, 0.4); tone({ f: 90, f2: 40, dur: 0.25, vol: 0.25, type: 'sine', at: 0.02 }); }
+    buzz(crit ? [30, 20, 40] : 22);
+  },
+  hurt() { noise({ dur: 0.16, vol: 0.3, f: 700, f2: 200, q: 0.8 }); tone({ f: 110, f2: 55, dur: 0.22, vol: 0.3, type: 'sawtooth' }); buzz([60, 30, 60]); },
+  guard() { ping(700, 0.1, 0, 0.3); noise({ dur: 0.06, vol: 0.22, f: 2400, q: 2 }); buzz(18); },
+  parry() { ping(1568, 0.12, 0, 0.6); ping(2349, 0.08, 0.05, 0.6); noise({ dur: 0.05, vol: 0.25, f: 5000, q: 3 }); buzz([15, 30, 15]); },
+  miss() { noise({ dur: 0.18, vol: 0.08, f: 500, f2: 1500, q: 0.8 }); },
+  warn() { tone({ f: 880, dur: 0.05, vol: 0.05, type: 'square' }); },
+  step() { noise({ dur: 0.05, vol: 0.05, f: 300, q: 0.7 }); },
+  levelUp() { [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => tone({ f: 440 * Math.pow(2, s / 12), dur: 0.5, vol: 0.07, at: i * 0.06, type: 'triangle' })); ping(1760, 0.05, 0.42, 1); buzz([20, 40, 20, 40, 60]); },
+  down() { tone({ f: 330, f2: 82, dur: 1.1, vol: 0.14, type: 'sawtooth' }); noise({ dur: 0.6, vol: 0.12, f: 300, f2: 100, q: 0.6 }); buzz([120, 60, 200]); },
+  heal() { [0, 7, 12].forEach((s, i) => tone({ f: 659 * Math.pow(2, s / 12), dur: 0.5, vol: 0.06, at: i * 0.08, type: 'sine' })); },
 };

@@ -302,6 +302,13 @@ export function snapItem(item, size = 256, opts = {}) {
   if (item.scar) addScar(g, item.seed);
   setDirt(g, opts.dirt ?? 0);
   if (opts.silhouette) g.traverse(o => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: 0x3a322a }); });
+  return snapObj(g, size);
+}
+
+// 好きな模型を撮る（撮ったあと模型は捨てる）
+export function snapObj(g, size = 256) {
+  thumbSetup();
+  thumbR.setSize(size, size, false);
   g.rotation.y = -0.5;
   thumbScene.add(g);
   const box = new THREE.Box3().setFromObject(g);
