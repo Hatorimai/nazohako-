@@ -149,3 +149,4 @@ nav { display: flex; gap: 6px; flex: none; }
 
 .modal { text-align: center; }
 .modal .big { font-size: 34px; font-weight: 900; margin: 6px 0; }
+#start .other { font-size: 13px; font-weight: 700; color: #c9a25a; text-decoration: none; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(201, 162, 90, .35); }
