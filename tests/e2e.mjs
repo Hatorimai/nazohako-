@@ -32,8 +32,15 @@ try {
   });
   const tags = await p.$$eval('.tag', ts => ts.map(t => { const r = t.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y }; }));
   if (tags.length !== 3) fail('値札が 3 つ出る');
-  await p.mouse.click(tags[1].x, tags[1].y - 40);
+  // 箱の真ん中をタップすると、その箱が選ばれる（左の箱で確かめる）
+  const c0 = await p.evaluate(() => window.__nazo.trayCenter(0));
+  await p.mouse.click(c0.x, c0.y);
+  await p.waitForTimeout(400);
+  if (await p.evaluate(() => window.__nazo.selected) !== 0) fail('箱の真ん中をタップすると選ばれる');
+  // 値札をタップしても、その上の箱が選ばれる
+  await p.mouse.click(tags[1].x, tags[1].y + 12);
   await p.waitForTimeout(500);
+  if (await p.evaluate(() => window.__nazo.selected) !== 1) fail('値札をタップすると、その箱が選ばれる');
   await p.click('.btn.gold');
   await p.waitForTimeout(1000);
   if (await mode() !== 'latch') fail('買うと留め具を外す段になる');

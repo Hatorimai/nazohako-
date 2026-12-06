@@ -246,6 +246,17 @@ function wobble(obj) {
   }, () => { obj.rotation.copy(r0); obj.position.y = y0; });
 }
 
+// 箱から少し外れたタップでも、近い箱を選ぶ（値札を押しても選べる）
+function nearestTray(x, y) {
+  let best = -1, bd = Infinity;
+  trayObjs.forEach((t, i) => {
+    if (!t.obj || !t.obj.visible) return;
+    const c = stage.toScreen(t.obj.position.clone().add(new THREE.Vector3(0, 0.2, 0.1)));
+    const d = Math.hypot(c.x - x, c.y - y);
+    if (d < bd) { bd = d; best = i; }
+  });
+  return bd < Math.min(110, stage.size.W / 5) ? best : -1;
+}
 function selectBox(i) {
   if (selected >= 0 && trayObjs[selected]) { const o = trayObjs[selected]; tween(0.2, t => { o.obj.position.z = o.base.z + 0.12 * (1 - t); }); }
   selected = i;
@@ -773,7 +784,10 @@ canvas.addEventListener('pointerup', e => {
   if (mode === 'tray') {
     const objs = trayObjs.filter(t => t.obj && t.obj.visible).map(t => t.obj);
     const hit = stage.pick(x, y, objs)[0];
-    if (hit) { let o = hit.object; while (o && o.userData.trayIndex === undefined) o = o.parent; if (o) selectBox(o.userData.trayIndex); }
+    let idx = -1;
+    if (hit) { let o = hit.object; while (o && o.userData.trayIndex === undefined) o = o.parent; if (o) idx = o.userData.trayIndex; }
+    if (idx < 0) idx = nearestTray(x, y);
+    if (idx >= 0) selectBox(idx);
     else if (selected >= 0) { const s = trayObjs[selected]; selected = -1; tween(0.2, t => { s.obj.position.z = s.base.z + 0.12 * (1 - t); }); showTray(); }
   } else if (mode === 'latch') {
     const hit = stage.pick(x, y, [cur.obj])[0];
@@ -869,5 +883,5 @@ function boot() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) save(); });
 window.addEventListener('pagehide', () => S && save());
-window.__nazo = { get state() { return S; }, get mode() { return mode; }, stage };
+window.__nazo = { get state() { return S; }, get mode() { return mode; }, get selected() { return selected; }, stage, trayCenter: i => stage.toScreen(trayObjs[i].obj.position.clone().add(new THREE.Vector3(0, 0.2, 0.05))) };
 boot();

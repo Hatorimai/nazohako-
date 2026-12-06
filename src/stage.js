@@ -210,8 +210,12 @@ export function createStage(canvas) {
     goalPos.copy(g.pos); goalAt.copy(g.at);
     if (instant) { camPos.copy(goalPos); camAt.copy(goalAt); }
   }
+  // 大きさは表示されているキャンバスそのものから取る（iPhone の Safari ではバーの出入りで
+  // window.innerHeight とキャンバスの高さがずれ、タップの位置と描画がずれるため）
+  let rect = canvas.getBoundingClientRect();
   function resize() {
-    W = window.innerWidth; H = window.innerHeight;
+    rect = canvas.getBoundingClientRect();
+    W = Math.max(1, Math.round(rect.width)); H = Math.max(1, Math.round(rect.height));
     renderer.setSize(W, H, false);
     composer.setSize(W, H);
     camera.aspect = W / H;
@@ -219,6 +223,8 @@ export function createStage(canvas) {
     const g = goalFor(viewName); goalPos.copy(g.pos); goalAt.copy(g.at);
   }
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
   resize(); setView('tray', true);
 
   let shakeT = 0, shakeAmp = 0;
@@ -227,6 +233,7 @@ export function createStage(canvas) {
   let time = 0;
   function update(dt) {
     time += dt;
+    if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize();
     const k = 1 - Math.exp(-dt * 4.5);
     camPos.lerp(goalPos, k); camAt.lerp(goalAt, k);
     camera.position.copy(camPos);
@@ -245,18 +252,20 @@ export function createStage(canvas) {
   function render() { composer.render(); }
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  // x, y は画面（clientX, clientY）の座標
+  const toNdc = (x, y) => ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
   function pick(x, y, objs) {
-    ndc.set((x / W) * 2 - 1, -(y / H) * 2 + 1);
+    toNdc(x, y);
     ray.setFromCamera(ndc, camera);
     return ray.intersectObjects(objs, true);
   }
   const tmp = new THREE.Vector3();
   function toScreen(v) {
     tmp.copy(v).project(camera);
-    return { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, behind: tmp.z > 1 };
+    return { x: rect.left + (tmp.x + 1) / 2 * rect.width, y: rect.top + (1 - tmp.y) / 2 * rect.height, behind: tmp.z > 1 };
   }
   function worldOnPlane(x, y, planeY) {
-    ndc.set((x / W) * 2 - 1, -(y / H) * 2 + 1);
+    toNdc(x, y);
     ray.setFromCamera(ndc, camera);
     const t = (planeY - ray.ray.origin.y) / ray.ray.direction.y;
     return ray.ray.origin.clone().addScaledVector(ray.ray.direction, t);
