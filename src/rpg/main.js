@@ -64,8 +64,14 @@ function disposeObj(o) {
   o.parent && o.parent.remove(o);
   o.traverse(c => { if (c.isMesh) { c.geometry.dispose(); (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => m.dispose()); } });
 }
-const faceRight = a => { a.root.rotation.y = Math.PI / 2; };
-const faceLeft = a => { a.root.rotation.y = -Math.PI / 2; };
+// 主人公は奥（-z）を向き、相手は奥からこちら（+z）を向く
+const faceAway = a => { a.root.rotation.y = Math.PI; };
+const faceCam = a => { a.root.rotation.y = 0; };
+const faceTo = (a, b) => { const d = b.root.position.clone().sub(a.root.position); a.root.rotation.y = Math.atan2(d.x, d.z); };
+// a が b の手前 gap の所まで寄った位置
+const nearOf = (a, b, gap) => { const d = a.root.position.clone().sub(b.root.position); d.y = 0; return b.root.position.clone().addScaledVector(d.normalize(), gap); };
+// 当たった瞬間の止めと、とどめのスロー
+let hitstop = 0, slowmo = 0;
 const chest = a => a.root.position.clone().add(new THREE.Vector3(0, 0.8 * a.root.scale.y, 0.1));
 const headTop = a => a.root.position.clone().add(new THREE.Vector3(0, 1.55 * a.root.scale.y, 0));
 
@@ -474,7 +480,7 @@ async function startRoad() {
   await fade(() => {
     road.setTown(false);
     road.setRoad(R.roadOf(S.road));
-    player.root.position.copy(SPOT.player); faceRight(player);
+    player.root.position.copy(SPOT.player); faceAway(player);
     road.setView('walk', true);
   });
   toast(h('b', {}, R.roadOf(S.road).n), ' に出た');
@@ -482,7 +488,7 @@ async function startRoad() {
 }
 function walk() {
   mode = 'walk'; walkT = 0;
-  player.root.position.copy(SPOT.player); faceRight(player);
+  player.root.position.copy(SPOT.player); faceAway(player);
   player.play('walk'); road.setSpeed(1.6);
   road.setView('walk');
   obE.hidden = obP.hidden = true; guide(null);
@@ -543,11 +549,11 @@ function meet(e) {
   B = { e, loot, hint, shook: false };
   removeFoe();
   foe = actorForEnemy(e);
-  faceLeft(foe);
-  foe.root.position.set(4.2, 0, 0); scene.add(foe.root);
+  faceCam(foe);
+  const z0 = -6.5;
+  foe.root.position.set(SPOT.eMeet.x, 0, z0); scene.add(foe.root);
   foe.play('walk');
-  const x0 = 4.2;
-  tween(1.1, t => { foe.root.position.x = x0 + (SPOT.eMeet.x - x0) * ease(t); }, () => { foe.play('idle'); });
+  tween(1.3, t => { foe.root.position.z = z0 + (SPOT.eMeet.z - z0) * ease(t); }, () => { foe.play('idle'); });
   road.setView('meet');
   if (e.boss) { SND.warn(); setTimeout(() => SND.warn(), 160); flash('red'); }
   setTimeout(meetPanel, 500);
@@ -586,9 +592,9 @@ function passFoe() {
   SND.tap();
   mode = 'busy'; panel();
   const f = foe; foe = null;
-  f.play('walk'); faceLeft(f);
-  const x0 = f.root.position.x;
-  tween(1.6, t => { f.root.position.x = x0 - 5.5 * t; f.root.position.z = -0.9 * Math.min(1, t * 3); }, () => disposeObj(f.root));
+  f.play('walk'); faceCam(f);
+  const x0 = f.root.position.x, z0 = f.root.position.z;
+  tween(1.8, t => { f.root.position.x = x0 + (1.0 - x0) * Math.min(1, t * 3); f.root.position.z = z0 + 6 * t; }, () => disposeObj(f.root));
   setTimeout(walk, 450);
 }
 
@@ -604,7 +610,7 @@ function startBattle() {
     const k = easeIO(t);
     player.root.position.lerpVectors(SPOT.player, SPOT.pBattle, k);
     foe.root.position.lerpVectors(SPOT.eMeet, SPOT.eBattle, k);
-  }, () => { player.play('ready'); foe.play('ready'); });
+  }, () => { faceTo(player, foe); faceTo(foe, player); player.play('ready'); foe.play('ready'); });
   player.play('walk'); foe.play('walk');
   road.setView('battle');
   obE.querySelector('p').replaceChildren(e.name, h('em', {}, `Lv ${e.lv}`));
@@ -640,9 +646,9 @@ function tryFlee() {
   B.phase = 'anim';
   if (rng() < R.fleeChance(S.player, B.e)) {
     toast('うまく逃げた');
-    faceLeft(player); player.play('walk');
-    const x0 = player.root.position.x;
-    tween(0.7, t => { player.root.position.x = x0 - 1.4 * t; });
+    faceCam(player); player.play('run');
+    const z0 = player.root.position.z;
+    tween(0.7, t => { player.root.position.z = z0 + 2.2 * t; });
     setTimeout(() => fade(() => { removeFoe(); walk(); }), 500);
   } else {
     SND.denied(); popAt(headTop(player), '逃げられない！', 'bad');
@@ -673,33 +679,45 @@ function ringTap() {
   const q = diff <= r.tol * 0.4 ? 'perfect' : diff <= r.tol ? 'good' : 'miss';
   resolveRing(q);
 }
+const SLASH_ANGLE = [-0.75, 0.05, -1.5, 0.3];
 function resolveRing(q) {
   const r = B.ring; if (!r || r.done) return;
   r.done = true; B.ring = null;
   const e = B.e;
   guide(null);
+  const style = B.combo % 4, fast = B.combo > 0;
+  const home = SPOT.pBattle, hit = nearOf(player, foe, 0.6);
+  // 踏み込んで、振り抜いて、戻る
+  player.play('attack', { style, fast }); SND.swing();
+  const p0 = player.root.position.clone();
+  tween(fast ? 0.08 : 0.13, t => { player.root.position.lerpVectors(p0, hit, ease(t)); });
+  const back = () => tween(0.22, t => { player.root.position.lerpVectors(hit, home, easeIO(t)); });
   if (q === 'miss') {
-    SND.miss(); popAt(chest(foe), B.combo ? '途切れた' : '外れ', 'bad');
-    player.play('attack');
-    setTimeout(endPlayerTurn, 450);
+    setTimeout(() => { SND.miss(); popAt(chest(foe), B.combo ? '途切れた' : '外れ', 'bad'); foe.play('guard'); back(); }, fast ? 140 : 200);
+    setTimeout(endPlayerTurn, 650);
     return;
   }
-  player.play('attack'); SND.swing();
   setTimeout(() => {
     const res = R.playerHit(S.player, e, q, B.combo, rng);
     SND.hit(res.crit);
-    road.slashAt(chest(foe), res.crit ? 0xffe86a : 0xfff2d0, res.crit);
-    road.burst(chest(foe), 0xff5a3a, res.crit ? 30 : 16, 1.3, { life: 0.5, gravity: 4, spread: 0.2 });
+    hitstop = res.crit ? 0.13 : 0.06;
+    road.punch(res.crit ? 4 : 1.8);
+    road.slashAt(chest(foe), res.crit ? 0xffe86a : 0xfff2d0, res.crit, SLASH_ANGLE[style]);
+    road.burst(chest(foe), 0xff5a3a, res.crit ? 36 : 18, 1.5, { life: 0.5, gravity: 4, spread: 0.2 });
+    road.burst(chest(foe), 0xfff0c0, res.crit ? 16 : 8, 2.4, { life: 0.25, gravity: 0, spread: 0.05, up: 0.2 });
     foe.hurt();
-    road.shake(res.crit ? 0.05 : 0.025, 0.2);
+    if (e.hp > 0) { const f = foe, fz = f.root.position.z; tween(0.3, t => { f.root.position.z = fz - Math.sin(t * Math.PI) * (res.crit ? 0.25 : 0.12); }); }
+    road.shake(res.crit ? 0.06 : 0.03, 0.22);
+    if (res.crit) flash();
     popAt(chest(foe), res.crit ? `会心 ${res.dmg}` : `${res.dmg}`, res.crit ? 'crit' : 'good');
     if (res.bleed) setTimeout(() => popAt(headTop(foe), '出血', 'bad'), 200);
     if (res.stun) setTimeout(() => popAt(headTop(foe), '気絶', 'crit'), 300);
-    if (e.hp <= 0) { B.phase = 'end'; setTimeout(win, 450); return; }
+    setTimeout(back, 120);
+    if (e.hp <= 0) { B.phase = 'end'; slowmo = 0.8; road.punch(5); setTimeout(win, 380); return; }
     B.combo++;
-    if (B.combo < R.derived(S.player).combo) spawnRing(260);
-    else setTimeout(endPlayerTurn, 500);
-  }, 140);
+    if (B.combo < R.derived(S.player).combo) spawnRing(300);
+    else setTimeout(endPlayerTurn, 550);
+  }, fast ? 130 : 190);
 }
 function endPlayerTurn() {
   if (mode !== 'battle') return;
@@ -731,9 +749,10 @@ async function enemyTurn() {
     const dir = dirs[Math.floor(rng() * dirs.length)];
     const dur = Math.max(560, 1050 - Math.min(420, e.lv * 9) + rng() * 300) * (e.boss ? 0.92 : 1) * (i ? 0.85 : 1);
     const t0 = performance.now() + 120;
-    B.atk = { t0, dur, strike: t0 + dur, dir, res: null, swung: false };
+    const style = Math.floor(rng() * 4);
+    B.atk = { t0, dur, strike: t0 + dur, dir, res: null, swung: false, style };
     SND.warn();
-    foe.play('ready');
+    foe.play('windup', { style });
     await new Promise(res => { B.atk.finish = res; });
     if (S.player.hp <= 0) return;
     if (B.e.hp <= 0) return;
@@ -755,25 +774,30 @@ function strike() {
   const a = B.atk; if (!a || a.done) return;
   a.done = true;
   const g = a.res || 'miss';
-  foe.play('attack');
+  // 相手が踏み込んで斬る
+  foe.play('attack', { style: a.style, fast: true }); SND.swing();
+  const eHome = SPOT.eBattle, eHit = nearOf(foe, player, 0.62);
+  tween(0.09, t => { foe.root.position.lerpVectors(eHome, eHit, ease(t)); });
+  setTimeout(() => tween(0.25, t => { if (foe) foe.root.position.lerpVectors(eHit, eHome, easeIO(t)); }), 260);
   setTimeout(() => {
     const res = R.enemyHit(S.player, B.e, g, rng);
     if (g === 'just') {
-      SND.parry(); player.play('guard');
+      SND.parry(); player.play('guard'); hitstop = 0.12; road.punch(3); flash();
       popAt(headTop(player), '見切り！', 'crit');
-      road.burst(chest(player).add(new THREE.Vector3(0.25, 0.1, 0)), 0xfff0a0, 26, 1.6, { life: 0.5, gravity: 2 });
+      road.burst(chest(player).add(new THREE.Vector3(0, 0.15, -0.35)), 0xfff0a0, 36, 2, { life: 0.5, gravity: 2 });
+      setTimeout(() => { player.play('attack', { style: 1, fast: true }); SND.swing(); road.slashAt(chest(foe), 0xbfe8ff, false, 0.05); }, 200);
       // 見切ると、軽く斬り返す
       const c = R.playerHit(S.player, B.e, 'good', 0, () => 0.5);
       const back = Math.max(1, Math.round(c.dmg * 0.3));
       B.e.hp = Math.max(0, B.e.hp + c.dmg - back);
       setTimeout(() => { foe.hurt(); SND.hit(false); popAt(chest(foe), `返し ${back}`, 'good'); if (B.e.hp <= 0) { B.phase = 'end'; B.atk = null; setTimeout(win, 400); } }, 180);
     } else if (g === 'guard') {
-      SND.guard(); player.play('guard');
+      SND.guard(); player.play('guard'); hitstop = 0.05;
       popAt(headTop(player), `防いだ -${res.dmg}`, 'good');
-      road.burst(chest(player).add(new THREE.Vector3(0.25, 0.1, 0)), 0xbfd8ff, 12, 1.2, { life: 0.4, gravity: 3 });
+      road.burst(chest(player).add(new THREE.Vector3(0, 0.15, -0.35)), 0xbfd8ff, 18, 1.5, { life: 0.4, gravity: 3 });
     } else {
-      SND.hurt(); player.hurt(); flash('red'); road.shake(0.05, 0.3);
-      road.slashAt(chest(player), 0xff8a6a);
+      SND.hurt(); player.hurt(); flash('red'); road.shake(0.06, 0.3); road.punch(2.5); hitstop = 0.08;
+      road.slashAt(chest(player), 0xff8a6a, false, SLASH_ANGLE[a.style]);
       popAt(headTop(player), a.why ? `${a.why} -${res.dmg}` : `-${res.dmg}`, 'bad');
       road.burst(chest(player), 0xff5a3a, 18, 1.2, { life: 0.5, gravity: 4, spread: 0.2 });
     }
@@ -802,6 +826,7 @@ function win() {
   guide(null); panel();
   const e = B.e, p = S.player;
   foe.play('down'); SND.hit(true);
+  { const fz = foe.root.position.z; tween(0.6, t => { if (foe) foe.root.position.z = fz - 0.5 * ease(t); }); }
   road.shake(0.04, 0.3);
   const rw = R.winRewards(p, e, rng);
   earn(rw.gold); S.wins++;
@@ -852,7 +877,7 @@ function dropBox() {
   if (bx) { scene.attach(bx); obj = bx; foe.box = null; }
   else { obj = null; }
   const p0 = obj.position.clone(), s0 = obj.scale.x, rx = obj.rotation.x, ry = obj.rotation.y, rz = obj.rotation.z;
-  const ry1 = -0.25;
+  const ry1 = 0;
   tween(0.7, t => {
     const k = easeIO(t);
     obj.position.lerpVectors(p0, SPOT.box, k); obj.position.y += Math.sin(t * Math.PI) * 0.6;
@@ -862,7 +887,7 @@ function dropBox() {
   // 倒れた相手は消える
   const f = foe; foe = null;
   setTimeout(() => { const y0 = f.root.position.y; tween(0.8, t => { f.root.position.y = y0 - 0.6 * t; f.root.scale.setScalar((e.boss ? 1.3 : 1) * (1 - t * 0.3)); }, () => disposeObj(f.root)); }, 600);
-  player.root.position.set(-1.25, 0, -0.2); faceRight(player);
+  player.root.position.set(-0.85, 0, 0.45); player.root.rotation.y = Math.PI * 0.8;
   cur = { obj, loot: B.loot, latched: 0, lid: 0, opened: false, show: null };
   road.setView('box');
   obP.hidden = true;
@@ -1077,8 +1102,11 @@ function drawFx() {
 let last = performance.now(), saveT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  // 当たった瞬間は少し止め、とどめはゆっくり
+  let dw = dt;
+  if (hitstop > 0) { hitstop -= dt; dw = 0; } else if (slowmo > 0) { slowmo -= dt; dw = dt * 0.3; }
   for (let i = anims.length - 1; i >= 0; i--) {
-    const a = anims[i]; a.t += dt;
+    const a = anims[i]; a.t += dw;
     const k = Math.min(1, a.t / a.dur);
     a.fn(k);
     if (k >= 1) { anims.splice(i, 1); a.done && a.done(); }
@@ -1094,9 +1122,9 @@ function frame(now) {
     if (footT > 0.33) { footT = 0; SND.step(); }
     if (walkT > STEP_SEC) { walkT = 0; doStep(); }
   }
-  player.update(dt);
-  if (foe) foe.update(dt);
-  road.update(dt);
+  player.update(dw);
+  if (foe) foe.update(dw);
+  road.update(Math.max(dw, dt * 0.15));
   if (!obE.hidden && foe && B) setOb(obE, foe, B.e.hp, B.e.maxHp, B.e.bleed, B.e.stun);
   if (!obP.hidden) { const p = S.player; setOb(obP, player, p.hp, R.derived(p).maxHp, p.bleed, false); }
   drawFx();

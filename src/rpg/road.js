@@ -13,12 +13,13 @@ const { PI } = Math;
 const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; };
 const std = (c, r = 0.8, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
 
+// 街道は奥（-z）へのびる。主人公は奥を向き、相手は奥からこちらを向く。
 export const SPOT = {
-  player: new THREE.Vector3(-0.3, 0, 0),
-  pBattle: new THREE.Vector3(-0.78, 0, 0),
-  eBattle: new THREE.Vector3(0.78, 0, 0),
-  eMeet: new THREE.Vector3(1.25, 0, 0),
-  box: new THREE.Vector3(0.05, 0, 0.55),
+  player: new THREE.Vector3(0, 0, 0.6),
+  pBattle: new THREE.Vector3(-0.25, 0, 0.55),
+  eBattle: new THREE.Vector3(0.12, 0, -0.75),
+  eMeet: new THREE.Vector3(0.1, 0, -1.9),
+  box: new THREE.Vector3(0, 0, -0.15),
   town: new THREE.Vector3(-0.6, 0, 0.55),
 };
 const SHELF_AT = new THREE.Vector3(1.35, 0, -1.05);
@@ -29,11 +30,11 @@ export function shelfSlot(i) {
 
 const VIEWS = {
   town: { at: new THREE.Vector3(0.35, 0.95, -0.4), dir: new THREE.Vector3(0.05, 0.22, 1), w: 3.4, h: 2.2, top: 0.16, bottom: 0.3 },
-  walk: { at: new THREE.Vector3(0.2, 1.1, 0), dir: new THREE.Vector3(0.12, 0.2, 1), w: 3.2, h: 1.9, top: 0.17, bottom: 0.26 },
-  meet: { at: new THREE.Vector3(0.45, 1.05, 0), dir: new THREE.Vector3(0.06, 0.18, 1), w: 2.9, h: 1.8, top: 0.17, bottom: 0.42 },
-  battle: { at: new THREE.Vector3(0, 1.1, 0), dir: new THREE.Vector3(0, 0.2, 1), w: 2.7, h: 1.85, top: 0.2, bottom: 0.24 },
-  box: { at: new THREE.Vector3(0.05, 0.22, 0.55), dir: new THREE.Vector3(0, 1.25, 1), w: 1.4, h: 1.0, top: 0.16, bottom: 0.12 },
-  item: { at: new THREE.Vector3(0.05, 0.95, 0.6), dir: new THREE.Vector3(0, 0.25, 1), w: 1.05, h: 1.0, top: 0.16, bottom: 0.44 },
+  walk: { at: new THREE.Vector3(0, 0.95, -0.9), dir: new THREE.Vector3(0.22, 0.42, 1), w: 2.4, h: 2.6, top: 0.17, bottom: 0.24 },
+  meet: { at: new THREE.Vector3(0.05, 0.9, -0.75), dir: new THREE.Vector3(0.28, 0.33, 1), w: 2.1, h: 2.4, top: 0.17, bottom: 0.4 },
+  battle: { at: new THREE.Vector3(0, 0.92, -0.2), dir: new THREE.Vector3(0.42, 0.3, 1), w: 1.9, h: 2.3, top: 0.2, bottom: 0.22 },
+  box: { at: new THREE.Vector3(0, 0.22, -0.15), dir: new THREE.Vector3(0.1, 1.15, 1), w: 1.4, h: 1.0, top: 0.16, bottom: 0.12 },
+  item: { at: new THREE.Vector3(0, 0.95, -0.1), dir: new THREE.Vector3(0.05, 0.25, 1), w: 1.05, h: 1.0, top: 0.16, bottom: 0.44 },
   shelf: { at: new THREE.Vector3(1.35, 0.92, -1.05), dir: new THREE.Vector3(0, 0.12, 1), w: 2.0, h: 1.3, top: 0.16, bottom: 0.2 },
 };
 
@@ -239,48 +240,50 @@ export function createRoad(canvas) {
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.35, map: dotTex, transparent: true, depthWrite: false, fog: false, color: 0xdfe8ff, opacity: 0.8 }));
   scene.add(stars);
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([[0, 'rgba(255,250,235,1)'], [0.32, 'rgba(255,246,220,1)'], [0.36, 'rgba(255,240,210,.25)'], [1, 'rgba(255,240,210,0)']]), fog: false, depthWrite: false }));
-  moon.scale.setScalar(7); moon.position.set(-9, 13, -30); scene.add(moon);
+  moon.scale.setScalar(7); moon.position.set(-8, 12, -33); scene.add(moon);
 
   // 明かり
   const hemi = new THREE.HemisphereLight(0x9ab0e0, 0x2a2418, 0.55); scene.add(hemi);
   const moonL = new THREE.DirectionalLight(0xb8c8ff, 1.3);
-  moonL.position.set(-3, 6, 4); moonL.castShadow = true; moonL.shadow.mapSize.set(1024, 1024);
+  moonL.position.set(-3, 6, 2); moonL.castShadow = true; moonL.shadow.mapSize.set(1024, 1024);
   Object.assign(moonL.shadow.camera, { left: -4, right: 4, top: 4, bottom: -3, near: 0.5, far: 20 }); moonL.shadow.bias = -0.0005; moonL.shadow.radius = 3;
   scene.add(moonL, moonL.target);
-  const warm = new THREE.PointLight(0xffc890, 4, 5, 1.5); warm.position.set(0.2, 1.9, 1.6); scene.add(warm);
+  const warm = new THREE.PointLight(0xffc890, 4, 5, 1.5); warm.position.set(0.6, 1.9, 1.4); scene.add(warm);
   const rim = new THREE.DirectionalLight(0xffb070, 0.5); rim.position.set(3, 2, -3); scene.add(rim);
 
   // 地面と道
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x3a4a2a, map: grassTex(), roughness: 1 });
-  grassMat.map.repeat.set(30, 10);
-  const ground = mesh(new THREE.PlaneGeometry(80, 30), grassMat, 0, 0, -6); ground.rotation.x = -PI / 2; ground.castShadow = false; scene.add(ground);
+  grassMat.map.repeat.set(24, 24);
+  const ground = mesh(new THREE.PlaneGeometry(60, 60), grassMat, 0, 0, -12); ground.rotation.x = -PI / 2; ground.castShadow = false; scene.add(ground);
   const rTex = roadTex(); rTex.repeat.set(14, 1);
   const roadM = new THREE.MeshStandardMaterial({ map: rTex, roughness: 0.95 });
-  const road = mesh(new THREE.PlaneGeometry(56, 1.7), roadM, 0, 0.003, 0.1); road.rotation.x = -PI / 2; road.castShadow = false; scene.add(road);
+  const road = mesh(new THREE.PlaneGeometry(56, 1.7), roadM, 0, 0.003, -18); road.rotation.set(-PI / 2, 0, PI / 2); road.castShadow = false; scene.add(road);
 
   // 流れる景色
   const scroller = new THREE.Group(); scene.add(scroller);
   const deco = [];
-  const SPAN = 30;
+  const SPAN = 30, ZMIN = -26;
   let decoRoad = null;
   function buildDeco(R) {
     for (const d of deco) scroller.remove(d.o);
     deco.length = 0;
     const r = rngOf(R ? R.id.charCodeAt(1) * 97 : 1);
     const col = R ? R.tree : 0x1e3a2a;
-    const add = (o, x, z) => { o.position.set(x, 0, z); scroller.add(o); deco.push({ o, x }); };
-    for (let i = 0; i < 34; i++) { const z = -1.6 - r() * 7; add(r() < 0.45 ? pine(r, col) : tree(r, col), -SPAN / 2 + r() * SPAN, z); }
-    for (let i = 0; i < 6; i++) add(lantern(), -SPAN / 2 + i * (SPAN / 6) + r(), -1.15);
-    for (let i = 0; i < 12; i++) add(rock(r), -SPAN / 2 + r() * SPAN, -1.1 - r() * 2);
-    for (let i = 0; i < 4; i++) add(fence(r), -SPAN / 2 + r() * SPAN, -1.35);
-    add(signpost(), -SPAN / 2 + r() * SPAN, -1.05);
-    for (let i = 0; i < 40; i++) add(grassTuft(r, col), -SPAN / 2 + r() * SPAN, r() < 0.5 ? -0.95 - r() * 1.5 : 1.0 + r() * 0.8);
+    const side = () => (r() < 0.5 ? -1 : 1);
+    const zr = () => ZMIN + r() * SPAN;
+    const add = (o, x, z) => { o.position.set(x, 0, z); scroller.add(o); deco.push({ o, z }); };
+    for (let i = 0; i < 44; i++) { const x = side() * (1.7 + r() * 6); add(r() < 0.45 ? pine(r, col) : tree(r, col), x, zr()); }
+    for (let i = 0; i < 8; i++) add(lantern(), (i % 2 ? 1 : -1) * 1.2, ZMIN + i * (SPAN / 8) + r());
+    for (let i = 0; i < 14; i++) add(rock(r), side() * (1.1 + r() * 2), zr());
+    for (let i = 0; i < 5; i++) { const f = fence(r); f.rotation.y = PI / 2; add(f, side() * 1.45, zr()); }
+    { const sp = signpost(); sp.rotation.y = -PI / 2; add(sp, 1.1, zr()); }
+    for (let i = 0; i < 60; i++) add(grassTuft(r, col), side() * (0.95 + r() * 2.2), zr());
     decoRoad = R;
   }
 
   // ホタル
   const flyN = 40, flyPos = new Float32Array(flyN * 3), flies = [];
-  for (let i = 0; i < flyN; i++) flies.push({ x: (Math.random() - 0.5) * 10, y: 0.2 + Math.random() * 1.4, z: -0.8 - Math.random() * 4, p: Math.random() * 10 });
+  for (let i = 0; i < flyN; i++) flies.push({ x: (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 3), y: 0.2 + Math.random() * 1.4, z: 2 - Math.random() * 12, p: Math.random() * 10 });
   const flyGeo = new THREE.BufferGeometry(); flyGeo.setAttribute('position', new THREE.BufferAttribute(flyPos, 3));
   const flyM = new THREE.PointsMaterial({ size: 0.07, map: dotTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xd8ff8a });
   const flyPts = new THREE.Points(flyGeo, flyM); flyPts.frustumCulled = false; scene.add(flyPts);
@@ -297,10 +300,15 @@ export function createRoad(canvas) {
   const slashM = new THREE.MeshBasicMaterial({ color: 0xfff2d0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const slash = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 32, 1, 0, PI * 0.8), slashM); scene.add(slash);
   let slashT = 0;
-  function slashAt(pos, color = 0xfff2d0, big = false) {
-    slash.position.copy(pos); slash.rotation.set(0, 0, -0.6 + Math.random() * 0.4); slash.scale.setScalar(big ? 1.3 : 1);
-    slashM.color.setHex(color); slashT = 0.25;
+  let slashSpin = -9;
+  function slashAt(pos, color = 0xfff2d0, big = false, angle) {
+    slash.position.copy(pos); slash.position.z += 0.25;
+    slash.rotation.set(0, 0, angle ?? (-0.6 + Math.random() * 0.4)); slash.scale.set(big ? 1.5 : 1.1, big ? 1.1 : 0.8, 1);
+    slashSpin = Math.random() < 0.5 ? -9 : 9;
+    slashM.color.setHex(color); slashT = 0.22;
   }
+  let punchT = 0, punchAmp = 0;
+  const punch = (amp = 3, t = 0.18) => { punchAmp = amp; punchT = t; };
 
   // 火花の粒
   const PN = 500, pPos = new Float32Array(PN * 3), pCol = new Float32Array(PN * 3), parts = [];
@@ -419,19 +427,18 @@ export function createRoad(canvas) {
     camera.lookAt(camAt);
     // 景色を流す
     scrollX += speed * dt;
-    rTex.offset.x = scrollX / 4;
-    grassMat.map.offset.x = scrollX * 30 / 80;
+    rTex.offset.x = -scrollX / 4;
+    grassMat.map.offset.y = -scrollX * 24 / 60;
     for (const d of deco) {
-      let x = d.x - scrollX;
-      x = ((x + SPAN / 2) % SPAN + SPAN) % SPAN - SPAN / 2;
-      d.o.position.x = x;
-      if (d.o.userData.fire) d.o.userData.fire.material.emissiveIntensity = 2 + Math.sin(time * 9 + d.x) * 0.25;
+      const z = (((d.z + scrollX - ZMIN) % SPAN) + SPAN) % SPAN + ZMIN;
+      d.o.position.z = z;
+      if (d.o.userData.fire) d.o.userData.fire.material.emissiveIntensity = 2 + Math.sin(time * 9 + d.z) * 0.25;
     }
     for (let i = 0; i < flyN; i++) {
       const f = flies[i];
-      let x = f.x + Math.sin(time * 0.6 + f.p) * 0.4 - (town.visible ? 0 : scrollX * 0.6);
-      x = ((x + 6) % 12 + 12) % 12 - 6;
-      flyPos.set([x, f.y + Math.sin(time * 1.3 + f.p * 2) * 0.15, f.z], i * 3);
+      let z = f.z + Math.sin(time * 0.6 + f.p) * 0.4 + (town.visible ? 0 : scrollX * 0.6);
+      z = ((z + 10) % 12 + 12) % 12 - 10;
+      flyPos.set([f.x + Math.sin(time * 0.5 + f.p) * 0.3, f.y + Math.sin(time * 1.3 + f.p * 2) * 0.15, z], i * 3);
     }
     flyGeo.attributes.position.needsUpdate = true;
     flyM.opacity = 0.5 + Math.sin(time * 2.4) * 0.3;
@@ -442,7 +449,10 @@ export function createRoad(canvas) {
       u.flames.forEach((f, i) => { f.scale.set(1 + Math.sin(time * 11 + i) * 0.12, 1 + Math.sin(time * 9 + i * 2) * 0.2, 1); });
       for (const f of u.fires) f.material.emissiveIntensity = 2 + Math.sin(time * 9) * 0.25;
     }
-    if (slashT > 0) { slashT -= dt; slashM.opacity = Math.max(0, slashT / 0.25); slash.rotation.z -= dt * 9; }
+    if (slashT > 0) { slashT -= dt; slashM.opacity = Math.max(0, slashT / 0.22); slash.rotation.z += dt * slashSpin; }
+    const fov = 34 - (punchT > 0 ? punchAmp * (punchT / 0.18) : 0);
+    if (punchT > 0) punchT = Math.max(0, punchT - dt);
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     updateParts(dt);
   }
   function render() { composer.render(); }
@@ -456,7 +466,7 @@ export function createRoad(canvas) {
   buildDeco(null);
   return {
     renderer, scene, camera, halo, glow, shelfRoot, town,
-    setView, update, render, pick, toScreen, burst, shake, slashAt, setRoad, setTown,
+    setView, update, render, pick, toScreen, burst, shake, slashAt, punch, setRoad, setTown,
     setSpeed(v) { speed = v; }, get speed() { return speed; },
     get view() { return viewName; }, get size() { return { W, H }; },
   };

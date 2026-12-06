@@ -106,46 +106,113 @@ export function makeActor(opts) {
   const mats = []; root.traverse(o => { if (o.isMesh && o.material.emissive) mats.push(o.material); });
   const A = { root, rig, head, armL, armR, legL, legR, setWeapon, box, mats, state: 'idle', t: 0, flash: 0, face: 0, dead: false };
 
-  A.play = (name) => { A.state = name; A.t = 0; };
+  A.play = (name, o = {}) => { A.state = name; A.t = 0; A.style = o.style ?? A.style ?? 0; A.fast = !!o.fast; };
   A.hurt = () => { A.flash = 1; A.play('hurt'); };
+  const cl = x => Math.max(0, Math.min(1, x));
+  const eo = x => 1 - Math.pow(1 - x, 3);
+  const eio = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  // 斬りの型：[溜めの腕 x, z, ひねり] → [振り抜きの腕 x, z, ひねり]
+  const STYLES = [
+    { a: [-2.75, 0.55, 0.65], b: [-0.25, -0.95, -0.75] }, // 袈裟斬り
+    { a: [-1.55, 1.35, 0.95], b: [-1.45, -1.25, -1.0] }, // 横薙ぎ
+    { a: [-3.05, 0.1, 0.1], b: [-0.35, -0.1, 0], two: true }, // 振り下ろし
+    { a: [-0.85, 0.35, 0.55], b: [-1.6, -0.1, -0.25], thrust: true }, // 突き
+  ];
+  // 構え
+  function stance(bob) {
+    rig.position.y = bob - 0.03; rig.rotation.x = 0.1; rig.rotation.y = 0.15;
+    armR.rotation.set(-1.0, 0, -0.25); armL.rotation.set(-0.55, 0, 0.35);
+    legL.rotation.x = -0.35; legR.rotation.x = 0.3;
+  }
+  function pose(st, k, which) {
+    const P = st[which];
+    armR.rotation.x = P[0]; armR.rotation.z = P[1]; rig.rotation.y = P[2] * k;
+  }
   A.update = (dt) => {
     A.t += dt;
     const t = A.t;
     rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
     armL.rotation.set(0, 0, 0.12); armR.rotation.set(-0.5, 0, -0.12); legL.rotation.set(0, 0, 0); legR.rotation.set(0, 0, 0);
     head.rotation.set(0, 0, 0);
-    const bob = Math.sin(performance.now() / 1000 * 2.4 + root.id) * 0.012;
+    const now = performance.now() / 1000;
+    const bob = Math.sin(now * 2.4 + root.id) * 0.012;
     if (A.state === 'idle') { rig.position.y = bob; armL.rotation.z = 0.12 + bob * 2; }
     else if (A.state === 'walk') {
       const s = Math.sin(t * 9);
       legL.rotation.x = s * 0.6; legR.rotation.x = -s * 0.6; armL.rotation.x = -s * 0.5; armR.rotation.x = -0.5 + s * 0.3;
       rig.position.y = Math.abs(Math.cos(t * 9)) * 0.04;
-    } else if (A.state === 'ready') { rig.position.y = bob; armR.rotation.x = -1.1; legL.rotation.x = 0.3; legR.rotation.x = -0.2; rig.rotation.x = 0.08; }
-    else if (A.state === 'attack') {
-      const k = Math.min(1, t / 0.28);
-      const lunge = Math.sin(k * PI);
-      rig.position.z = lunge * 0.45;
-      armR.rotation.x = -2.4 + k * 3.0; armR.rotation.z = -0.3;
-      rig.rotation.y = -0.3 + k * 0.5;
-      if (t > 0.32) A.play('ready');
+    } else if (A.state === 'run') {
+      const s = Math.sin(t * 15);
+      legL.rotation.x = s * 0.9; legR.rotation.x = -s * 0.9; armL.rotation.x = -s * 0.8; armR.rotation.x = s * 0.8;
+      rig.rotation.x = 0.25; rig.position.y = Math.abs(Math.cos(t * 15)) * 0.06;
+    } else if (A.state === 'ready') {
+      stance(bob + Math.sin(now * 5 + root.id) * 0.008);
+    } else if (A.state === 'windup') {
+      // 溜め：武器を引いて、小刻みに震える（相手の予兆）
+      const st = STYLES[A.style % 4];
+      const k = eo(cl(t / 0.25));
+      const tr = Math.sin(t * 46) * 0.03 * k;
+      stance(0);
+      armR.rotation.x = lerp(-1.0, st.a[0], k) + tr; armR.rotation.z = lerp(-0.25, st.a[1], k);
+      rig.rotation.y = lerp(0.15, st.a[2], k); rig.rotation.x = 0.1 - 0.12 * k; rig.position.y = -0.05 * k;
+      if (st.two) armL.rotation.set(lerp(-0.55, st.a[0] + 0.2, k), 0, -0.3);
+      legL.rotation.x = -0.5 * k - 0.2; legR.rotation.x = 0.45 * k + 0.1;
+      head.rotation.y = -rig.rotation.y * 0.6;
+    } else if (A.state === 'attack') {
+      // 溜め → 一気に振り抜く → 余韻 → 構えに戻る
+      const st = STYLES[A.style % 4];
+      const W = A.fast ? 0.05 : 0.12, S = 0.1, F = 0.2;
+      stance(0);
+      if (t < W) {
+        const k = eo(t / W); pose(st, 1, 'a');
+        armR.rotation.x = lerp(-1.0, st.a[0], k); armR.rotation.z = lerp(-0.25, st.a[1], k); rig.rotation.y = lerp(0.15, st.a[2], k);
+        legL.rotation.x = -0.5; legR.rotation.x = 0.45;
+      } else if (t < W + S) {
+        const k = eio((t - W) / S);
+        armR.rotation.x = lerp(st.a[0], st.b[0], k); armR.rotation.z = lerp(st.a[1], st.b[1], k); rig.rotation.y = lerp(st.a[2], st.b[2], k);
+        rig.rotation.x = 0.1 + 0.25 * k; legL.rotation.x = -0.75; legR.rotation.x = 0.6;
+        if (st.thrust) rig.position.z = 0.3 * k;
+        if (st.two) { armL.rotation.x = armR.rotation.x + 0.2; armL.rotation.z = -0.3; rig.position.y = Math.sin(k * Math.PI) * 0.08; }
+      } else {
+        const k = cl((t - W - S) / F);
+        const back = eio(cl((t - W - S - F * 0.5) / (F * 0.5)));
+        armR.rotation.x = lerp(st.b[0], -1.0, back); armR.rotation.z = lerp(st.b[1], -0.25, back); rig.rotation.y = lerp(st.b[2], 0.15, back);
+        rig.rotation.x = lerp(0.35, 0.1, back); legL.rotation.x = lerp(-0.75, -0.35, back); legR.rotation.x = lerp(0.6, 0.3, back);
+        if (st.thrust) rig.position.z = 0.3 * (1 - back);
+        if (st.two) { armL.rotation.x = armR.rotation.x + 0.2; armL.rotation.z = -0.3; }
+        if (k >= 1) A.play('ready');
+      }
+      head.rotation.y = -rig.rotation.y * 0.5;
     } else if (A.state === 'hurt') {
-      const k = Math.min(1, t / 0.35);
-      rig.position.z = -Math.sin(k * PI) * 0.18; rig.rotation.x = -Math.sin(k * PI) * 0.25;
-      if (t > 0.38) A.play('ready');
-    } else if (A.state === 'guard') {
-      armR.rotation.set(-1.6, 0, 0.9); armL.rotation.set(-1.4, 0, -0.6); rig.rotation.x = 0.12;
+      const k = cl(t / 0.38), s = Math.sin(k * Math.PI);
+      stance(0);
+      rig.position.z = -s * 0.22; rig.rotation.x = -s * 0.4; rig.rotation.z = s * 0.12;
+      armR.rotation.x = -1.0 + s * 0.8; armL.rotation.z = 0.35 + s * 0.9; armR.rotation.z = -0.25 - s * 0.6;
+      head.rotation.x = -s * 0.4;
       if (t > 0.4) A.play('ready');
+    } else if (A.state === 'guard') {
+      // 刀を横にして受ける
+      const k = eo(cl(t / 0.08));
+      stance(0);
+      armR.rotation.set(lerp(-1.0, -1.65, k), 0, lerp(-0.25, -1.15, k)); armL.rotation.set(lerp(-0.55, -1.45, k), 0, lerp(0.35, 0.7, k));
+      rig.rotation.x = 0.18; rig.position.y = -0.06 * k; rig.position.z = -Math.sin(cl(t / 0.25) * Math.PI) * 0.08;
+      legL.rotation.x = -0.55; legR.rotation.x = 0.5;
+      if (t > 0.42) A.play('ready');
     } else if (A.state === 'down') {
-      const k = Math.min(1, t / 0.6);
-      rig.rotation.x = -k * PI / 2.1; rig.position.y = k * 0.08; rig.position.z = -k * 0.4;
-      armL.rotation.z = 0.8 * k; armR.rotation.z = -0.8 * k;
+      const k = eo(cl(t / 0.7));
+      rig.rotation.x = -k * 1.45; rig.position.z = -k * 0.35; rig.position.y = Math.sin(k * Math.PI) * 0.15;
+      armL.rotation.z = 1.1 * k; armR.rotation.set(-0.5 - k, 0, -1.1 * k); legL.rotation.x = -0.4 * k; head.rotation.x = -0.4 * k;
     } else if (A.state === 'win') {
-      rig.position.y = Math.abs(Math.sin(t * 7)) * 0.18; armR.rotation.x = -2.8; armL.rotation.z = 0.6;
-      if (t > 1.2) A.play('idle');
+      const k = cl(t / 0.5);
+      rig.position.y = Math.abs(Math.sin(t * 6)) * 0.1 * (1 - cl((t - 0.8) / 0.4));
+      armR.rotation.set(-2.9 * eo(k), 0, 0.2); armL.rotation.z = 0.5; rig.rotation.y = Math.sin(t * 3) * 0.2;
+      if (t > 1.4) A.play('idle');
     } else if (A.state === 'stun') {
-      rig.rotation.z = Math.sin(t * 6) * 0.15; head.rotation.z = Math.sin(t * 6 + 1) * 0.2; rig.position.y = bob;
+      rig.rotation.z = Math.sin(t * 6) * 0.15; head.rotation.z = Math.sin(t * 6 + 1) * 0.25; rig.position.y = bob - 0.05;
+      armR.rotation.x = -0.2; armL.rotation.z = 0.4;
     }
-    if (head.userData.tail) head.userData.tail.rotation.z = 0.3 + Math.sin(performance.now() / 300) * 0.15;
+    if (head.userData.tail) head.userData.tail.rotation.z = 0.3 + Math.sin(now * 3.3) * 0.15 + (A.state === 'run' || A.state === 'attack' ? 0.5 : 0);
     if (A.flash > 0) { A.flash = Math.max(0, A.flash - dt * 4); for (const m of mats) m.emissive.setRGB(A.flash * 0.9, A.flash * 0.1, A.flash * 0.05); }
   };
   return A;
