@@ -38,7 +38,7 @@ button { font: inherit; color: inherit; }
 .pbar { display: block; height: 7px; }
 #payBar { background: var(--accent); transition: none; }
 
-#toast { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(59,48,38,.86); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis; }
+#toast { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); background: rgba(59,48,38,.86); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis; }
 #toast.up { background: rgba(47,127,121,.92); color: #fff; }
 #toast.down { background: rgba(196,85,61,.92); }
 
@@ -121,3 +121,6 @@ button { font: inherit; color: inherit; }
 .heir { color: var(--accent); font-weight: 700; }
 #app.sheetOpen .pay, #app.sheetOpen .money small { display: none; }
 #app.sheetOpen .money b { font-size: clamp(24px, 8vw, 34px); }
+#doing { position: absolute; left: 12px; bottom: 12px; background: rgba(255,253,249,.94); color: var(--ink); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; box-shadow: 0 2px 8px rgba(60,40,20,.1); }
+#doing::before { content: 'いま '; color: var(--sub); font-weight: 500; }
+#app.sheetOpen #doing { display: none; }

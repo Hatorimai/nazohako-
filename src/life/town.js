@@ -1,6 +1,7 @@
 // 浮かぶ島の小さな町。総資産の段で建物が増え、年齢で空の色が朝から夕方へ変わる。
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { buildRoom } from './room.js';
 
 const { PI } = Math;
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
@@ -164,6 +165,10 @@ export function createTown(canvas) {
   path.rotation.x = -PI / 2; path.position.y = 0.002; path.receiveShadow = true; island.add(path);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
+  // ホームの部屋（同じ空の色を使う）
+  const room = buildRoom(sky);
+  const roomCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
+  let view = 'room';
   const placed = [];
   let level = -1;
   let t0 = performance.now();
@@ -248,6 +253,10 @@ export function createTown(canvas) {
     const halfW = halfH * aspect;
     Object.assign(camera, { left: -halfW, right: halfW, top: halfH * (aspect < 1 ? 1.3 : 1.05), bottom: -halfH * (aspect < 1 ? 0.7 : 0.95) });
     camera.updateProjectionMatrix();
+    const rv = aspect < 1 ? 2.4 : 2.2;
+    const rH = aspect > 1 ? rv : rv / aspect, rW = rH * aspect;
+    Object.assign(roomCam, { left: -rW, right: rW, top: rH * (aspect < 1 ? 1.26 : 1.1), bottom: -rH * (aspect < 1 ? 0.74 : 0.9) });
+    roomCam.updateProjectionMatrix();
   }
 
   function frame(now) {
@@ -264,7 +273,12 @@ export function createTown(canvas) {
       if (o.userData.spin) o.userData.spin.rotation.z = t * 1.5;
       if (o.userData.float) o.position.y = Math.sin(t * 0.7) * 0.12;
     }
-    renderer.render(scene, camera);
+    if (view === 'room') {
+      roomCam.position.set(6 + Math.sin(t * 0.1) * 0.4, 6.2, 6 - Math.sin(t * 0.1) * 0.4);
+      roomCam.lookAt(0, 0.55, 0);
+      room.tick(now, sky);
+      renderer.render(room.scene, roomCam);
+    } else renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
 
@@ -272,5 +286,5 @@ export function createTown(canvas) {
   window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
   requestAnimationFrame(frame);
-  return { setLevel, setAge, setBuilds, resize, snapshot: () => canvas.toDataURL('image/png') };
+  return { setLevel, setAge, setBuilds, resize, setView: v => { view = v; }, setLife: room.update, activity: room.activity, snapshot: () => canvas.toDataURL('image/png') };
 }

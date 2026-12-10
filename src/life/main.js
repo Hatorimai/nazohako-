@@ -51,6 +51,7 @@ function buildTab() {
   if (!s) return;
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
   $('sheet').hidden = tab === 'island';
+  town?.setView?.(tab === 'build' ? 'island' : 'room');
   $('app').classList.toggle('sheetOpen', tab !== 'island');
   town?.resize();
   const body = $('tabBody');
@@ -153,6 +154,24 @@ function render() {
   town?.setLevel(townLevel(s));
   town?.setAge(s.age);
   town?.setBuilds?.(s.builds);
+  town?.setLife?.(lifeInfo());
+}
+
+// 部屋に出すもの：家具の段（お金と暮らしの水準）、家族、年齢、働いているか。
+function lifeInfo() {
+  const w = netWorth(s);
+  let tier = w < 300 ? 0 : w < 1500 ? 1 : w < 5000 ? 2 : 3;
+  tier = Math.max(0, Math.min(3, tier + (s.style - 1)));
+  return { tier, owned: s.home > 0, age: s.age, working: !s.retired, married: s.married, partner: s.partner, kids: s.kids.map(b => s.age - b) };
+}
+
+let lastDoing = '';
+function showDoing() {
+  const a = (tab === 'build' ? null : town?.activity?.()) || '';
+  if (a === lastDoing) return;
+  lastDoing = a;
+  $('doing').textContent = a;
+  $('doing').hidden = !a;
 }
 
 function persist() { if (s) s.savedAt = Date.now(); store.game = s; save(); }
@@ -205,6 +224,7 @@ function loop(now) {
     saveAcc += dt;
     if (saveAcc > 4) { saveAcc = 0; persist(); }
   } else acc = 0;
+  if (s) showDoing();
   requestAnimationFrame(loop);
 }
 
