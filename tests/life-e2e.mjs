@@ -1,4 +1,4 @@
-// ライフ早回しの通しの確かめ：はじめる → 積立を選ぶ → 自動で進む・止める → 稼ぐ力と建物を買う → 出来事を選ぶ → 80 歳の結果 → もう一度。
+// ライフ早回しの通しの確かめ：はじめる → 積立を選ぶ → 自動で進む・止める → 稼ぐ力と事業を買う → 出来事を選ぶ → 80 歳の結果 → もう一度。
 // 使い方：npm run test:life（scripts/serve.mjs を空いたポートで起動し、Chromium で動かす）
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -42,15 +42,15 @@ try {
     if (!(await p.$('#proj b'))) fail('見込みが出る');
     // 稼ぐ力を買う
     await p.evaluate(() => { window.__life.s.cash = 500; });
-    await p.click('#tabs [data-tab="skill"]');
+    await p.click('#tabs [data-tab="work"]');
+    if (!(await p.$('#job small'))) fail('いまの仕事が出る');
     await p.click('[data-skill="side"] .buy');
     if (await p.evaluate(() => window.__life.s.skills.side) !== 1) fail('副業を買える');
-    await p.click('#tabs [data-tab="build"]');
     await p.click('[data-build="stall"] .buy');
-    if (await p.evaluate(() => window.__life.s.builds.stall) !== 1) fail('屋台を建てられる');
+    if (await p.evaluate(() => window.__life.s.builds.stall) !== 1) fail('屋台を始められる');
     if (shots) await p.screenshot({ path: `${shots}/play-${vp.width}.png` });
-    await p.click('#tabs [data-tab="island"]');
-    if (!(await p.$('#sheet[hidden]'))) fail('島のタブで板が閉じる');
+    await p.click('#tabs [data-tab="home"]');
+    if (!(await p.$('#sheet[hidden]'))) fail('ホームのタブで板が閉じる');
     let guard = 0, shotCard = false;
     while (guard++ < 300) {
       if (await p.$('#end:not([hidden])')) break;

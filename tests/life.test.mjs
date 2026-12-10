@@ -1,7 +1,7 @@
 // ライフ早回しの計算のテスト（node --test）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, stepYear, rollEvent, choose, eventOf, netWorth, townLevel, verdict, fmt, END_AGE } from '../src/life/logic.js';
+import { newGame, stepYear, rollEvent, choose, eventOf, netWorth, verdict, fmt, END_AGE } from '../src/life/logic.js';
 import { EVENTS } from '../src/life/events.js';
 
 // 出来事は毎回最初の選択肢か乱数で選び、最後まで遊ぶ。
@@ -85,13 +85,6 @@ test('暴落で売ると投資は 0 になり、持つと 35% 減る', () => {
   assert.equal(b.fund, 650); assert.equal(b.boom, 3);
 });
 
-test('町の段は総資産で決まる', () => {
-  const s = newGame(1);
-  s.cash = 0; s.debt = 10; assert.equal(townLevel(s), 0);
-  s.debt = 0; s.cash = 50; assert.equal(townLevel(s), 1);
-  s.cash = 600; assert.equal(townLevel(s), 3);
-  s.cash = 9000; assert.equal(townLevel(s), 6);
-});
 
 test('お金の表示', () => {
   assert.equal(fmt(30), '30万円');
@@ -122,7 +115,7 @@ test('稼ぐ力は買うほど高くなり、収入が増える', () => {
   assert.equal(buySkill(s, 'tools'), false, '副業 Lv 2 までは道具を買えない');
 });
 
-test('建物は島が育つまで建てられず、建てると収入になる', () => {
+test('事業は総資産が足りるまで始められず、始めると収入になる', () => {
   const s = newGame(5); choose(s, 'first', 0);
   s.cash = 80;
   assert.equal(build(s, 'room'), false);

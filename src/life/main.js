@@ -1,8 +1,8 @@
-// 画面と流れ。計算は logic.js、町は town.js。
-import { newGame, stepMonth, rollEvent, choose, eventOf, netWorth, townLevel, verdict, fmt, SAVE_RATES, END_AGE, RETIRE_AGE,
+// 画面と流れ。計算は logic.js、部屋の 3D は scene.js と room.js。
+import { newGame, stepMonth, rollEvent, choose, eventOf, netWorth, verdict, fmt, SAVE_RATES, END_AGE, RETIRE_AGE,
   SKILLS, BUILDS, STYLES, RISKS, skillCost, buildCost, canBuySkill, buySkill, canBuild, build, budget, project, heirEarned, heirBonus } from './logic.js';
 import { EVENTS } from './events.js';
-import { createTown } from './town.js';
+import { createScene } from './scene.js';
 
 const KEY = 'lifehaya:v1';
 const $ = id => document.getElementById(id);
@@ -34,7 +34,7 @@ const LENGTHS = [
 ];
 const OFFLINE_MAX = 24;   // 閉じている間に進むのは 2 年まで（出来事が来たらそこで止まる）
 
-let tab = 'island';
+let tab = 'home';
 let paused = false;
 let fast = 1;
 const sign = n => (n >= 0 ? '+' : '') + fmt(n);
@@ -50,12 +50,11 @@ function seg(id, items, current, onPick) {
 function buildTab() {
   if (!s) return;
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
-  $('sheet').hidden = tab === 'island';
-  town?.setView?.(tab === 'build' ? 'island' : 'room');
-  $('app').classList.toggle('sheetOpen', tab !== 'island');
+  $('sheet').hidden = tab === 'home';
+  $('app').classList.toggle('sheetOpen', tab !== 'home');
   town?.resize();
   const body = $('tabBody');
-  if (tab === 'island') { body.replaceChildren(); return; }
+  if (tab === 'home') { body.replaceChildren(); return; }
   if (tab === 'money') {
     body.replaceChildren(
       h('div', { class: 'set' + (s.retired ? ' off' : ''), id: 'saveRow' }, h('span', {}, '積立'),
@@ -65,21 +64,24 @@ function buildTab() {
       h('div', { class: 'proj', id: 'proj' }),
       h('ul', { class: 'flowList', id: 'flowList' }),
     );
-  } else if (tab === 'skill') {
-    body.replaceChildren(...SKILLS.map(sk => h('div', { class: 'row', 'data-skill': sk.id },
-      h('div', { class: 'what' }, h('b', {}, sk.name, h('em', {})), h('small', {})),
-      h('button', { class: 'buy', onclick: () => { if (buySkill(s, sk.id)) { toast(`${sk.name}を伸ばした`, 'up'); persist(); render(); } } }))));
   } else {
-    body.replaceChildren(...BUILDS.map(b => h('div', { class: 'row', 'data-build': b.id },
-      h('div', { class: 'what' }, h('b', {}, b.name, h('em', {})), h('small', {})),
-      h('button', { class: 'buy', onclick: () => { if (build(s, b.id)) { toast(`${b.name}を建てた`, 'up'); persist(); render(); } } }))));
+    const row = (attrs, name, onBuy) => h('div', { class: 'row', ...attrs },
+      h('div', { class: 'what' }, h('b', {}, name, h('em', {})), h('small', {})),
+      h('button', { class: 'buy', onclick: onBuy }));
+    body.replaceChildren(
+      h('div', { class: 'job', id: 'job' }),
+      h('h4', {}, '稼ぐ力をのばす'),
+      ...SKILLS.map(sk => row({ 'data-skill': sk.id }, sk.name, () => { if (buySkill(s, sk.id)) { toast(`${sk.name}をのばした`, 'up'); persist(); render(); } })),
+      h('h4', {}, '自分の事業'),
+      ...BUILDS.map(b => row({ 'data-build': b.id }, b.name, () => { if (build(s, b.id)) { toast(`${b.name}：1 ${b.unit}ふやした`, 'up'); persist(); render(); } })),
+    );
   }
   lastProj = -1;
 }
 
 let lastProj = -1;
 function renderTab() {
-  if (tab === 'island') return;
+  if (tab === 'home') return;
   if (tab === 'money') {
     const b = budget(s);
     const li = (k, v, cls = '') => h('li', { class: cls }, h('span', {}, k), h('span', {}, (v >= 0 ? '' : '-') + fmt(Math.abs(v))));
@@ -87,7 +89,7 @@ function renderTab() {
     if (b.job > 0) { rows.push(li('給料（額面）', b.gross)); rows.push(li('　税金と社会保険', -b.tax, 'minus')); rows.push(li('　手取り', b.job)); }
     if (b.pension > 0) rows.push(li('年金', b.pension));
     if (b.side > 0) rows.push(li('副業', b.side));
-    if (b.build > 0) rows.push(li('建物の収入', b.build));
+    if (b.build > 0) rows.push(li('事業の収入', b.build));
     rows.push(li('生活費', -b.living, 'minus'));
     if (b.rent > 0) rows.push(li('家賃', -b.rent, 'minus'));
     if (b.mortgage > 0) rows.push(li('家のローン', -b.mortgage, 'minus'));
@@ -103,7 +105,14 @@ function renderTab() {
       const p = project(s, target);
       $('proj').replaceChildren('このまま続けると ', h('b', { class: p < 0 ? 'neg' : '' }, `${target} 歳で ${fmt(p)}`), h('br'), h('small', {}, '出来事が無く、投資がならした伸びのときの見込み'));
     }
-  } else if (tab === 'skill') {
+  } else {
+    const b = budget(s);
+    $('job').replaceChildren(
+      h('b', {}, s.retired ? '引退した' : '会社員'),
+      h('small', {}, s.retired
+        ? `年金 月 ${fmt(b.pension)}${b.side + b.build > 0 ? `・副業と事業 月 ${fmt(b.side + b.build)}` : ''}`
+        : `給料 月 ${fmt(b.gross)} → 手取り ${fmt(b.job)}${b.side + b.build > 0 ? `・副業と事業 月 ${fmt(b.side + b.build)}` : ''}`),
+    );
     for (const sk of SKILLS) {
       const row = $('tabBody').querySelector(`[data-skill="${sk.id}"]`);
       const lv = s.skills[sk.id] || 0;
@@ -114,16 +123,15 @@ function renderTab() {
       btn.textContent = lv >= sk.max ? 'いっぱい' : fmt(skillCost(sk, lv));
       btn.disabled = !canBuySkill(s, sk.id);
     }
-  } else {
-    const lv = townLevel(s);
-    for (const b of BUILDS) {
-      const row = $('tabBody').querySelector(`[data-build="${b.id}"]`);
-      const n = s.builds[b.id] || 0;
-      row.querySelector('em').textContent = `${n} 軒`;
-      row.querySelector('small').textContent = lv < b.need ? `島が ${b.need} 段に育つと建てられる` : `1 軒で年 +${b.income}万円（いま年 ${Math.round(n * b.income * heirBonus(s))}万円）`;
+    const w = netWorth(s);
+    for (const bz of BUILDS) {
+      const row = $('tabBody').querySelector(`[data-build="${bz.id}"]`);
+      const n = s.builds[bz.id] || 0;
+      row.querySelector('em').textContent = `${n} ${bz.unit}`;
+      row.querySelector('small').textContent = w < bz.need ? `総資産 ${fmt(bz.need)}になると始められる` : `${bz.desc}。1 ${bz.unit}で年 +${bz.income}万円（いま年 ${Math.round(n * bz.income * heirBonus(s))}万円）`;
       const btn = row.querySelector('.buy');
-      btn.textContent = fmt(buildCost(b, n));
-      btn.disabled = !canBuild(s, b.id);
+      btn.textContent = fmt(buildCost(bz, n));
+      btn.disabled = !canBuild(s, bz.id);
     }
   }
 }
@@ -151,9 +159,7 @@ function render() {
   $('fast').textContent = '×' + fast;
   $('fast').classList.toggle('on', fast > 1);
   renderTab();
-  town?.setLevel(townLevel(s));
   town?.setAge(s.age);
-  town?.setBuilds?.(s.builds);
   town?.setLife?.(lifeInfo());
 }
 
@@ -167,7 +173,7 @@ function lifeInfo() {
 
 let lastDoing = '';
 function showDoing() {
-  const a = (tab === 'build' ? null : town?.activity?.()) || '';
+  const a = town?.activity?.() || '';
   if (a === lastDoing) return;
   lastDoing = a;
   $('doing').textContent = a;
@@ -387,8 +393,8 @@ $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 
 try {
-  town = createTown($('town'));
-  town.setLevel(1); town.setAge(22);
+  town = createScene($('town'));
+  town.setAge(22);
 } catch (e) {
   console.warn('3D を使えないので町なしで遊ぶ', e);
   $('stage').classList.add('flat');

@@ -31,7 +31,7 @@ export function newGame(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0, heir 
     month: 0,
     skills: {},
     builds: {},
-    estate: 0,         // 島の建物の値打ち
+    estate: 0,         // 自分の事業の値打ち
     style: 1,
     risk: 1,
     seed: seed >>> 0,
@@ -73,16 +73,6 @@ export function newGame(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0, heir 
 
 export const netWorth = s => Math.round(s.cash + s.fund + s.home + (s.estate || 0) - s.debt - s.mortgage);
 
-// 総資産から町の段（0〜6）。
-export function townLevel(s) {
-  const w = netWorth(s);
-  if (w < 0) return 0;
-  const steps = [100, 500, 1200, 2500, 4500, 8000];
-  let lv = 1;
-  for (const x of steps) if (w >= x) lv++;
-  return Math.min(lv, 6);
-}
-
 export function addLog(s, text) { s.log.push({ age: s.age, text }); }
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -118,12 +108,13 @@ export const SKILLS = [
   { id: 'tools', name: '道具とパソコン', desc: lv => `副業の稼ぎ +15%（いま +${lv * 15}%）`, base: 25, grow: 1.8, max: 10, need: s => (s.skills.side || 0) >= 2 },
   { id: 'kakeibo', name: '家計の見直し', desc: lv => `生活費 -2%（いま -${Math.round((1 - 0.98 ** lv) * 100)}%）`, base: 8, grow: 1.7, max: 8 },
 ];
-// 島の建物（持つほど毎年の収入が増える。数を増やすほど高くなる）。
+// 自分の事業（持つほど毎年の収入が増える。数を増やすほど高くなる）。need は始められる総資産（万円）。
 export const BUILDS = [
-  { id: 'stall', name: '屋台', income: 5, base: 40, grow: 1.35, need: 1 },
-  { id: 'room', name: '貸し部屋', income: 20, base: 300, grow: 1.3, need: 2 },
-  { id: 'shop', name: '小さな店', income: 70, base: 1200, grow: 1.3, need: 3 },
-  { id: 'apart', name: 'アパート', income: 260, base: 5000, grow: 1.3, need: 4 },
+  { id: 'stall', name: '週末の屋台', unit: '台', income: 5, base: 40, grow: 1.35, need: 0, desc: '休みの日に屋台を出す' },
+  { id: 'make', name: 'ものを作って売る', unit: '品', income: 12, base: 120, grow: 1.4, need: 200, desc: '自分の製品を作り、ネットで売る' },
+  { id: 'room', name: '部屋を貸す', unit: '部屋', income: 20, base: 300, grow: 1.3, need: 500, desc: '部屋を買って人に貸す（不動産）' },
+  { id: 'shop', name: '自分の店', unit: '店', income: 70, base: 1200, grow: 1.3, need: 1200, desc: '店を開き、人を雇って回す' },
+  { id: 'apart', name: 'アパート経営', unit: '棟', income: 260, base: 5000, grow: 1.3, need: 2500, desc: '一棟まるごと持って貸す' },
 ];
 export const STYLES = [
   { name: '質素', mul: 0.85, happy: 48 },
@@ -160,14 +151,14 @@ export function buySkill(s, id) {
 }
 export function canBuild(s, id) {
   const b = BUILDS.find(x => x.id === id);
-  return !!b && townLevel(s) >= b.need && s.cash >= buildCost(b, s.builds[id] || 0);
+  return !!b && netWorth(s) >= b.need && s.cash >= buildCost(b, s.builds[id] || 0);
 }
 export function build(s, id) {
   if (!canBuild(s, id)) return false;
   const b = BUILDS.find(x => x.id === id);
   const cost = buildCost(b, s.builds[id] || 0);
   s.cash -= cost;
-  s.estate += cost * 0.6;   // 建物の値打ち（買った値段の 6 割から、毎年少しずつ下がる）
+  s.estate += cost * 0.6;   // 事業の値打ち（買った値段の 6 割から、毎年少しずつ下がる）
   s.builds[id] = (s.builds[id] || 0) + 1;
   return true;
 }
