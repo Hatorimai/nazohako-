@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ライフ早回し｜お金の選択で、80 年が変わる</title>
+<meta name="description" content="1 タップで 1 年。積立・保険・暴落・ローン…お金の選択で、22 歳から 80 歳までの一生と、あなたの町が変わる。遊びながらお金のしくみが分かる人生シミュレーション。">
+<meta name="theme-color" content="#cfe8f5">
+<meta property="og:title" content="ライフ早回し">
+<meta property="og:description" content="1 タップで 1 年。お金の選択で、80 年が変わる人生シミュレーション。">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="src/life/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/life/life.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/jsm/"}}</script>
+</head>
+<body>
+<div id="app">
+  <section id="stage">
+    <canvas id="town"></canvas>
+    <div id="hud">
+      <div class="age"><b id="age">22</b><small>歳</small></div>
+      <div class="worth"><small>総資産</small><b id="worth">30万円</b></div>
+    </div>
+    <div id="toast" hidden></div>
+  </section>
+
+  <section id="panel">
+    <div class="grid">
+      <div><small>現金</small><b id="cash"></b></div>
+      <div><small>投資</small><b id="fund"></b></div>
+      <div><small>借金</small><b id="debt"></b></div>
+      <div><small id="incomeLabel">手取り／年</small><b id="salary"></b></div>
+    </div>
+    <div class="bars">
+      <label>しあわせ<span class="bar"><i id="happyBar"></i></span></label>
+      <label>からだ<span class="bar"><i id="healthBar"></i></span></label>
+    </div>
+    <div class="save" id="saveRow">
+      <span>積立</span>
+      <div class="seg" id="seg"></div>
+    </div>
+    <div class="actions">
+      <button id="step" class="btn main">1 年すすむ</button>
+      <button id="step5" class="btn lite">5 年</button>
+    </div>
+    <div id="card" hidden></div>
+  </section>
+</div>
+
+<div id="title" class="overlay">
+  <div class="sheet">
+    <p class="kicker">お金の人生シミュレーション</p>
+    <h1>ライフ早回し</h1>
+    <p class="lead">1 タップで 1 年。<br>お金の選択で、80 年と町が変わる。</p>
+    <div class="col">
+      <button id="start" class="btn main">はじめる</button>
+      <button id="resume" class="btn lite" hidden>つづきから</button>
+    </div>
+    <p id="records" class="small"></p>
+    <p class="note">数字はゲーム用に単純化しています。実際のお金の判断は、公的な情報で確かめてください。</p>
+    <p class="note"><a href="./">なぞ箱屋</a>・<a href="rpg.html">なぞ箱街道</a> もどうぞ</p>
+  </div>
+</div>
+
+<div id="end" class="overlay" hidden></div>
+
+<script type="module" src="src/life/main.js"></script>
+</body>
+</html>
