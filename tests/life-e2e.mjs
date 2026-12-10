@@ -29,6 +29,7 @@ try {
     if (!(await p.$('#card .tip'))) fail('まめ知識が出る');
     await p.click('#next');
     if (await p.evaluate(() => window.__life.s.saveRate) !== 0.1) fail('積立 1 割');
+    await p.click('#tabs [data-tab="money"]');
     await p.click('#seg [data-i="2"]');
     if (await p.evaluate(() => window.__life.s.saveRate) !== 0.2) fail('積立を変えられる');
     // 時間がひとりでに進む
@@ -44,11 +45,12 @@ try {
     await p.click('#tabs [data-tab="skill"]');
     await p.click('[data-skill="side"] .buy');
     if (await p.evaluate(() => window.__life.s.skills.side) !== 1) fail('副業を買える');
-    await p.click('#tabs [data-tab="island"]');
+    await p.click('#tabs [data-tab="build"]');
     await p.click('[data-build="stall"] .buy');
     if (await p.evaluate(() => window.__life.s.builds.stall) !== 1) fail('屋台を建てられる');
     if (shots) await p.screenshot({ path: `${shots}/play-${vp.width}.png` });
-    await p.click('#tabs [data-tab="money"]');
+    await p.click('#tabs [data-tab="island"]');
+    if (!(await p.$('#sheet[hidden]'))) fail('島のタブで板が閉じる');
     let guard = 0, shotCard = false;
     while (guard++ < 300) {
       if (await p.$('#end:not([hidden])')) break;

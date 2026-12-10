@@ -243,10 +243,10 @@ export function createTown(canvas) {
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     renderer.setSize(w, h, false);
     const aspect = w / h;
-    const view = 2.7;
+    const view = aspect < 0.8 ? 2.35 : 2.7;
     const halfH = aspect > 1 ? view : view / aspect;
     const halfW = halfH * aspect;
-    Object.assign(camera, { left: -halfW, right: halfW, top: halfH * 0.85, bottom: -halfH * 1.15 });
+    Object.assign(camera, { left: -halfW, right: halfW, top: halfH * (aspect < 1 ? 1.3 : 1.05), bottom: -halfH * (aspect < 1 ? 0.7 : 0.95) });
     camera.updateProjectionMatrix();
   }
 
@@ -270,6 +270,7 @@ export function createTown(canvas) {
 
   resize();
   window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
   requestAnimationFrame(frame);
   return { setLevel, setAge, setBuilds, resize, snapshot: () => canvas.toDataURL('image/png') };
 }

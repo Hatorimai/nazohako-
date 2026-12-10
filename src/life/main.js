@@ -34,7 +34,7 @@ const LENGTHS = [
 ];
 const OFFLINE_MAX = 24;   // 閉じている間に進むのは 2 年まで（出来事が来たらそこで止まる）
 
-let tab = 'money';
+let tab = 'island';
 let paused = false;
 let fast = 1;
 const sign = n => (n >= 0 ? '+' : '') + fmt(n);
@@ -50,7 +50,11 @@ function seg(id, items, current, onPick) {
 function buildTab() {
   if (!s) return;
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+  $('sheet').hidden = tab === 'island';
+  $('app').classList.toggle('sheetOpen', tab !== 'island');
+  town?.resize();
   const body = $('tabBody');
+  if (tab === 'island') { body.replaceChildren(); return; }
   if (tab === 'money') {
     body.replaceChildren(
       h('div', { class: 'set' + (s.retired ? ' off' : ''), id: 'saveRow' }, h('span', {}, '積立'),
@@ -74,6 +78,7 @@ function buildTab() {
 
 let lastProj = -1;
 function renderTab() {
+  if (tab === 'island') return;
   if (tab === 'money') {
     const b = budget(s);
     const li = (k, v, cls = '') => h('li', { class: cls }, h('span', {}, k), h('span', {}, (v >= 0 ? '' : '-') + fmt(Math.abs(v))));
@@ -134,8 +139,10 @@ function render() {
   $('debt').textContent = fmt(s.debt + s.mortgage);
   $('debt').classList.toggle('neg', s.debt > 0);
   const b = budget(s), f = b.income - b.out;
-  $('flow').textContent = sign(f);
+  $('flow').textContent = `ひと月 ${sign(f)}`;
   $('flow').className = f < 0 ? 'neg' : 'up';
+  $('payLabel').textContent = b.job > 0 ? '次の給料日まで' : b.pension > 0 ? '次の年金の日まで' : '次の月まで';
+  $('payAmt').textContent = '+' + fmt(b.income);
   $('happyBar').style.width = s.happy + '%';
   $('healthBar').style.width = s.health + '%';
   $('pause').textContent = paused ? '▶' : '❚❚';
@@ -194,6 +201,7 @@ function loop(now) {
     let n = 0;
     while (acc >= spm && n < 6) { acc -= spm; n++; }
     if (n) advance(n);
+    $('payBar').style.width = Math.min(100, acc / spm * 100) + '%';
     saveAcc += dt;
     if (saveAcc > 4) { saveAcc = 0; persist(); }
   } else acc = 0;

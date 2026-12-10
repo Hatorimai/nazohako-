@@ -20,36 +20,47 @@
 <div id="app">
   <section id="stage">
     <canvas id="town"></canvas>
-    <div id="hud">
-      <div class="age"><b id="age">22</b><small>歳 <span id="month">0</span>か月</small></div>
-      <div class="worth"><small>総資産</small><b id="worth">30万円</b></div>
-    </div>
-    <div id="clock">
-      <button id="pause" class="pill" aria-label="止める">❚❚</button>
-      <button id="fast" class="pill">×1</button>
-    </div>
+    <header id="top">
+      <div class="status">
+        <div class="age"><b id="age">22</b>歳<span id="month">0</span>か月</div>
+        <div class="meters">
+          <span title="しあわせ"><i class="dot happy"></i><span class="bar"><i id="happyBar"></i></span></span>
+          <span title="からだ"><i class="dot health"></i><span class="bar"><i id="healthBar"></i></span></span>
+        </div>
+        <div id="clock">
+          <button id="pause" class="pill" aria-label="止める">❚❚</button>
+          <button id="fast" class="pill">×1</button>
+        </div>
+      </div>
+      <div class="money">
+        <small>総資産</small>
+        <b id="worth">30万円</b>
+        <span id="flow" class="up"></span>
+      </div>
+      <div class="pay">
+        <div class="payHead"><span id="payLabel">給料日まで</span><b id="payAmt"></b></div>
+        <span class="bar pbar"><i id="payBar"></i></span>
+      </div>
+    </header>
     <div id="toast" hidden></div>
   </section>
 
-  <section id="panel">
+  <section id="sheet" hidden>
     <div class="grid">
       <div><small>現金</small><b id="cash"></b></div>
       <div><small>投資</small><b id="fund"></b></div>
-      <div><small>借金</small><b id="debt"></b></div>
-      <div><small>月の収支</small><b id="flow"></b></div>
+      <div><small>借金・ローン</small><b id="debt"></b></div>
     </div>
-    <div class="bars">
-      <label>しあわせ<span class="bar"><i id="happyBar"></i></span></label>
-      <label>からだ<span class="bar"><i id="healthBar"></i></span></label>
-    </div>
-    <nav class="tabs" id="tabs">
-      <button data-tab="money" class="on">家計</button>
-      <button data-tab="skill">稼ぐ力</button>
-      <button data-tab="island">島の建物</button>
-    </nav>
     <div id="tabBody"></div>
-    <div id="card" hidden></div>
   </section>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="island" class="on"><span class="ic">⛰</span>島</button>
+    <button data-tab="money"><span class="ic">¥</span>家計</button>
+    <button data-tab="skill"><span class="ic">↑</span>稼ぐ力</button>
+    <button data-tab="build"><span class="ic">⌂</span>建てる</button>
+  </nav>
+  <div id="card" hidden></div>
 </div>
 
 <div id="title" class="overlay">
