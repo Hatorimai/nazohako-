@@ -99,3 +99,41 @@ test('お金の表示', () => {
   assert.equal(fmt(1234), '1,234万円');
   assert.equal(fmt(12345), '1.2億円');
 });
+
+import { stepMonth, buySkill, build, skillCost, SKILLS, budget, heirEarned, project } from '../src/life/logic.js';
+
+test('12 か月で 1 年すすむ', () => {
+  const s = newGame(9); choose(s, 'first', 1);
+  for (let i = 0; i < 11; i++) assert.equal(stepMonth(s), null);
+  const y = stepMonth(s);
+  assert.equal(y.age, 23);
+  assert.equal(s.month, 0);
+});
+
+test('稼ぐ力は買うほど高くなり、収入が増える', () => {
+  const s = newGame(4); choose(s, 'first', 0);
+  s.cash = 1000;
+  const side = SKILLS.find(x => x.id === 'side');
+  const before = budget(s).income;
+  assert.ok(buySkill(s, 'side'));
+  assert.equal(s.cash, 1000 - skillCost(side, 0));
+  assert.ok(skillCost(side, 1) > skillCost(side, 0));
+  assert.ok(budget(s).income > before);
+  assert.equal(buySkill(s, 'tools'), false, '副業 Lv 2 までは道具を買えない');
+});
+
+test('建物は島が育つまで建てられず、建てると収入になる', () => {
+  const s = newGame(5); choose(s, 'first', 0);
+  s.cash = 80;
+  assert.equal(build(s, 'room'), false);
+  assert.ok(build(s, 'stall'));
+  assert.ok(budget(s).build > 0);
+});
+
+test('家訓を受け継ぐと収入が増え、終わりに家訓が残る', () => {
+  const a = newGame(6, 0), b = newGame(6, 10);
+  assert.ok(budget(b).job > budget(a).job);
+  const s = playThrough(6);
+  assert.ok(heirEarned(s) >= 0);
+  assert.ok(Number.isFinite(project(newGame(1))));
+});
