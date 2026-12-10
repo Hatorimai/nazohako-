@@ -190,8 +190,40 @@ export function createTown(canvas) {
     }
     // 借金の段は草が枯れる、テントは 0 段だけ
     grassMat.color.set(lv === 0 ? 0xb9b48a : 0x8fcf7a);
-    const tent = placed.find(p => p.key.startsWith('tent'));
+    const tent = placed.find(p => p.key.startsWith('tent') && p.need >= 0);
     if (tent) tent.obj.visible = lv === 0;
+  }
+
+  // 買った建物は島のふちに並べる（種類ごとに 5 軒まで見せる）。
+  const KIND = { stall: ['tent', 0.6], room: ['house', 0.55], shop: ['shop', 0.6], apart: ['apartment', 0.5] };
+  const ORDER = ['stall', 'room', 'shop', 'apart'];
+  const extras = [];
+  let buildKey = '';
+  function setBuilds(builds = {}) {
+    const want = [];
+    for (const id of ORDER) for (let i = 0; i < Math.min(5, builds[id] || 0); i++) want.push(id + i);
+    const key = want.join(',');
+    if (key === buildKey) return;
+    buildKey = key;
+    want.forEach((k, slot) => {
+      if (extras.find(e => e.key === k)) return;
+      const id = k.replace(/\d+$/, '');
+      const [kind, sc] = KIND[id];
+      const obj = B[kind]();
+      const ang = slot * (Math.PI * 2 / 20) + 0.4;
+      obj.position.set(Math.cos(ang) * 1.78, 0, Math.sin(ang) * 1.78);
+      obj.rotation.y = -ang + Math.PI / 2;
+      obj.scale.setScalar(0.001);
+      obj.userData.target = sc;
+      obj.userData.born = performance.now();
+      island.add(obj);
+      extras.push({ key: k, obj });
+      placed.push({ key: 'x' + k, obj, need: -1 });
+    });
+    for (const e of extras.slice()) if (!want.includes(e.key)) {
+      island.remove(e.obj); extras.splice(extras.indexOf(e), 1);
+      const i = placed.findIndex(p => p.obj === e.obj); if (i >= 0) placed.splice(i, 1);
+    }
   }
 
   // 22 歳は朝、50 歳は昼、70 歳を過ぎると夕方。
@@ -239,5 +271,5 @@ export function createTown(canvas) {
   resize();
   window.addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  return { setLevel, setAge, resize, snapshot: () => canvas.toDataURL('image/png') };
+  return { setLevel, setAge, setBuilds, resize, snapshot: () => canvas.toDataURL('image/png') };
 }

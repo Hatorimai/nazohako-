@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ライフ早回し｜お金の選択で、80 年が変わる</title>
-<meta name="description" content="1 タップで 1 年。積立・保険・暴落・ローン…お金の選択で、22 歳から 80 歳までの一生と、あなたの町が変わる。遊びながらお金のしくみが分かる人生シミュレーション。">
+<meta name="description" content="時間はひとりでに進む。稼ぐ力を育て、積立・保険・暴落・ローン…お金の選択で、22 歳から 80 歳までの一生と、あなたの島が変わる。遊びながらお金のしくみが分かる人生シミュレーション。">
 <meta name="theme-color" content="#cfe8f5">
 <meta property="og:title" content="ライフ早回し">
-<meta property="og:description" content="1 タップで 1 年。お金の選択で、80 年が変わる人生シミュレーション。">
+<meta property="og:description" content="時間がひとりでに進む、お金の人生シミュレーション。">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="src/life/icon.svg" type="image/svg+xml">
@@ -21,8 +21,12 @@
   <section id="stage">
     <canvas id="town"></canvas>
     <div id="hud">
-      <div class="age"><b id="age">22</b><small>歳</small></div>
+      <div class="age"><b id="age">22</b><small>歳 <span id="month">0</span>か月</small></div>
       <div class="worth"><small>総資産</small><b id="worth">30万円</b></div>
+    </div>
+    <div id="clock">
+      <button id="pause" class="pill" aria-label="止める">❚❚</button>
+      <button id="fast" class="pill">×1</button>
     </div>
     <div id="toast" hidden></div>
   </section>
@@ -32,20 +36,18 @@
       <div><small>現金</small><b id="cash"></b></div>
       <div><small>投資</small><b id="fund"></b></div>
       <div><small>借金</small><b id="debt"></b></div>
-      <div><small id="incomeLabel">手取り／年</small><b id="salary"></b></div>
+      <div><small>月の収支</small><b id="flow"></b></div>
     </div>
     <div class="bars">
       <label>しあわせ<span class="bar"><i id="happyBar"></i></span></label>
       <label>からだ<span class="bar"><i id="healthBar"></i></span></label>
     </div>
-    <div class="save" id="saveRow">
-      <span>積立</span>
-      <div class="seg" id="seg"></div>
-    </div>
-    <div class="actions">
-      <button id="step" class="btn main">1 年すすむ</button>
-      <button id="step5" class="btn lite">5 年</button>
-    </div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="money" class="on">家計</button>
+      <button data-tab="skill">稼ぐ力</button>
+      <button data-tab="island">島の建物</button>
+    </nav>
+    <div id="tabBody"></div>
     <div id="card" hidden></div>
   </section>
 </div>
@@ -54,7 +56,9 @@
   <div class="sheet">
     <p class="kicker">お金の人生シミュレーション</p>
     <h1>ライフ早回し</h1>
-    <p class="lead">1 タップで 1 年。<br>お金の選択で、80 年と町が変わる。</p>
+    <p class="lead">時間はひとりでに進む。<br>稼ぐ力を育て、お金を選び、<br>80 年と島を育てる。</p>
+    <p class="small">人生の長さ</p>
+    <div class="seg" id="lenSeg"></div>
     <div class="col">
       <button id="start" class="btn main">はじめる</button>
       <button id="resume" class="btn lite" hidden>つづきから</button>

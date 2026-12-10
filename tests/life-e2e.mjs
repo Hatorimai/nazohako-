@@ -1,4 +1,4 @@
-// ライフ早回しの通しの確かめ：はじめる → 積立を選ぶ → 1 年・5 年すすむ → 出来事を選ぶ → 80 歳の結果 → もう一度。
+// ライフ早回しの通しの確かめ：はじめる → 積立を選ぶ → 自動で進む・止める → 稼ぐ力と建物を買う → 出来事を選ぶ → 80 歳の結果 → もう一度。
 // 使い方：npm run test:life（scripts/serve.mjs を空いたポートで起動し、Chromium で動かす）
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -29,21 +29,36 @@ try {
     if (!(await p.$('#card .tip'))) fail('まめ知識が出る');
     await p.click('#next');
     if (await p.evaluate(() => window.__life.s.saveRate) !== 0.1) fail('積立 1 割');
-    await p.click('#seg [data-rate="0.2"]');
+    await p.click('#seg [data-i="2"]');
     if (await p.evaluate(() => window.__life.s.saveRate) !== 0.2) fail('積立を変えられる');
-    await p.click('#step');
-    if (await p.evaluate(() => window.__life.s.age) !== 23) fail('1 年すすむ');
+    // 時間がひとりでに進む
+    await p.waitForFunction(() => window.__life.s.month > 0 || window.__life.s.age > 22, null, { timeout: 8000 }).catch(() => fail('自動で進む'));
+    await p.click('#pause');
+    const m0 = await p.evaluate(() => window.__life.s.month + window.__life.s.age * 12);
+    await p.waitForTimeout(2500);
+    if (await p.evaluate(() => window.__life.s.month + window.__life.s.age * 12) !== m0) fail('止めると止まる');
+    if (!(await p.$('#flowList .sum'))) fail('家計の内訳が出る');
+    if (!(await p.$('#proj b'))) fail('見込みが出る');
+    // 稼ぐ力を買う
+    await p.evaluate(() => { window.__life.s.cash = 500; });
+    await p.click('#tabs [data-tab="skill"]');
+    await p.click('[data-skill="side"] .buy');
+    if (await p.evaluate(() => window.__life.s.skills.side) !== 1) fail('副業を買える');
+    await p.click('#tabs [data-tab="island"]');
+    await p.click('[data-build="stall"] .buy');
+    if (await p.evaluate(() => window.__life.s.builds.stall) !== 1) fail('屋台を建てられる');
     if (shots) await p.screenshot({ path: `${shots}/play-${vp.width}.png` });
+    await p.click('#tabs [data-tab="money"]');
     let guard = 0, shotCard = false;
-    while (guard++ < 200) {
+    while (guard++ < 300) {
       if (await p.$('#end:not([hidden])')) break;
       if (await p.$('#next')) { await p.click('#next'); continue; }
       const choice = await p.$('#card:not([hidden]) .choice');
       if (choice) {
-        if (shots && !shotCard) { await p.screenshot({ path: `${shots}/event-${vp.width}.png` }); shotCard = true; }
+        if (shots && !shotCard) { await p.waitForTimeout(400); await p.screenshot({ path: `${shots}/event-${vp.width}.png` }); shotCard = true; }
         await choice.click(); await p.waitForSelector('#next'); continue;
       }
-      await p.click('#step5');
+      await p.evaluate(() => window.__life.advance(60));
     }
     await p.waitForSelector('#end:not([hidden]) #share', { timeout: 5000 }).catch(() => fail('80 歳で結果が出る'));
     const age = await p.evaluate(() => window.__life.s.age);
@@ -51,12 +66,16 @@ try {
     if (shots) await p.screenshot({ path: `${shots}/end-${vp.width}.png` });
     const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('lifehaya:v1')));
     if (!stored.best || stored.plays !== 1 || stored.game) fail('記録が残り、途中のデータは消える');
+    if (!(stored.heir > 0)) fail('家訓が残る');
     const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (overflow) fail('横にはみ出さない ' + vp.width);
     await p.click('#again');
     if (await p.evaluate(() => window.__life.s.age) !== 22) fail('もう一度で 22 歳から');
+    if (await p.evaluate(() => window.__life.s.heir) !== stored.heir) fail('家訓を受け継ぐ');
     // 途中で読み直すと「つづきから」
-    await p.click('#card .choice'); await p.click('#next'); await p.click('#step');
+    await p.click('#card .choice'); await p.click('#next');
+    await p.evaluate(() => window.__life.advance(14));
+    if (await p.$('#card:not([hidden]) .choice')) { await p.click('#card .choice'); await p.click('#next'); }
     await p.reload();
     await p.waitForSelector('#resume:not([hidden])').catch(() => fail('つづきからが出る'));
     await p.click('#resume');

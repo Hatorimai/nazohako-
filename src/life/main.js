@@ -1,5 +1,6 @@
 // 画面と流れ。計算は logic.js、町は town.js。
-import { newGame, stepYear, rollEvent, choose, eventOf, netWorth, townLevel, verdict, fmt, SAVE_RATES, END_AGE } from './logic.js';
+import { newGame, stepMonth, rollEvent, choose, eventOf, netWorth, townLevel, verdict, fmt, SAVE_RATES, END_AGE, RETIRE_AGE,
+  SKILLS, BUILDS, STYLES, RISKS, skillCost, buildCost, canBuySkill, buySkill, canBuild, build, budget, project, heirEarned, heirBonus } from './logic.js';
 import { EVENTS } from './events.js';
 import { createTown } from './town.js';
 
@@ -25,34 +26,129 @@ let s = null;
 let town = null;
 let busy = false;
 
+// 人生の長さ：1 か月が何秒か（出来事を読む時間は別）。
+const LENGTHS = [
+  { name: '短め', note: '約 10 分', spm: 0.7 },
+  { name: 'ふつう', note: '約 20 分', spm: 1.5 },
+  { name: 'じっくり', note: '約 1 時間', spm: 4.8 },
+];
+const OFFLINE_MAX = 24;   // 閉じている間に進むのは 2 年まで（出来事が来たらそこで止まる）
+
+let tab = 'money';
+let paused = false;
+let fast = 1;
+const sign = n => (n >= 0 ? '+' : '') + fmt(n);
+
+function seg(id, items, current, onPick) {
+  return h('div', { class: 'seg', id }, items.map((label, i) => h('button', {
+    class: 'opt' + (i === current ? ' on' : ''), 'data-i': i,
+    onclick: () => { onPick(i); persist(); buildTab(); render(); },
+  }, label)));
+}
+
+// タブの中身は切り替えたときだけ作り直し、毎フレームは数字とボタンの状態だけ更新する。
+function buildTab() {
+  if (!s) return;
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+  const body = $('tabBody');
+  if (tab === 'money') {
+    body.replaceChildren(
+      h('div', { class: 'set' + (s.retired ? ' off' : ''), id: 'saveRow' }, h('span', {}, '積立'),
+        seg('seg', SAVE_RATES.map(r => r === 0 ? 'なし' : Math.round(r * 100) + '%'), SAVE_RATES.findIndex(r => Math.abs(r - s.saveRate) < 0.001), i => { s.saveRate = SAVE_RATES[i]; })),
+      h('div', { class: 'set' }, h('span', {}, '投資の中身'), seg('riskSeg', RISKS.map(r => r.name), s.risk, i => { s.risk = i; })),
+      h('div', { class: 'set' }, h('span', {}, '暮らし'), seg('styleSeg', STYLES.map(r => r.name), s.style, i => { s.style = i; })),
+      h('div', { class: 'proj', id: 'proj' }),
+      h('ul', { class: 'flowList', id: 'flowList' }),
+    );
+  } else if (tab === 'skill') {
+    body.replaceChildren(...SKILLS.map(sk => h('div', { class: 'row', 'data-skill': sk.id },
+      h('div', { class: 'what' }, h('b', {}, sk.name, h('em', {})), h('small', {})),
+      h('button', { class: 'buy', onclick: () => { if (buySkill(s, sk.id)) { toast(`${sk.name}を伸ばした`, 'up'); persist(); render(); } } }))));
+  } else {
+    body.replaceChildren(...BUILDS.map(b => h('div', { class: 'row', 'data-build': b.id },
+      h('div', { class: 'what' }, h('b', {}, b.name, h('em', {})), h('small', {})),
+      h('button', { class: 'buy', onclick: () => { if (build(s, b.id)) { toast(`${b.name}を建てた`, 'up'); persist(); render(); } } }))));
+  }
+  lastProj = -1;
+}
+
+let lastProj = -1;
+function renderTab() {
+  if (tab === 'money') {
+    const b = budget(s);
+    const li = (k, v, cls = '') => h('li', { class: cls }, h('span', {}, k), h('span', {}, (v >= 0 ? '' : '-') + fmt(Math.abs(v))));
+    const rows = [];
+    if (b.job > 0) { rows.push(li('給料（額面）', b.gross)); rows.push(li('　税金と社会保険', -b.tax, 'minus')); rows.push(li('　手取り', b.job)); }
+    if (b.pension > 0) rows.push(li('年金', b.pension));
+    if (b.side > 0) rows.push(li('副業', b.side));
+    if (b.build > 0) rows.push(li('建物の収入', b.build));
+    rows.push(li('生活費', -b.living, 'minus'));
+    if (b.rent > 0) rows.push(li('家賃', -b.rent, 'minus'));
+    if (b.mortgage > 0) rows.push(li('家のローン', -b.mortgage, 'minus'));
+    if (b.kids > 0) rows.push(li('子ども', -b.kids, 'minus'));
+    if (b.ins > 0) rows.push(li('保険', -b.ins, 'minus'));
+    rows.push(li('ひと月に残る', b.income - b.out, 'sum' + (b.income - b.out < 0 ? ' minus' : '')));
+    $('flowList').replaceChildren(...rows);
+    // 見込みは年に 1 回だけ計算し直す
+    const key = s.age * 100 + s.saveRate * 10 + s.risk + s.style * 3 + Object.values(s.skills).reduce((a, x) => a + x, 0) * 7 + Object.values(s.builds).reduce((a, x) => a + x, 0) * 11;
+    if (key !== lastProj) {
+      lastProj = key;
+      const target = s.age < RETIRE_AGE ? RETIRE_AGE : END_AGE;
+      const p = project(s, target);
+      $('proj').replaceChildren('このまま続けると ', h('b', { class: p < 0 ? 'neg' : '' }, `${target} 歳で ${fmt(p)}`), h('br'), h('small', {}, '出来事が無く、投資がならした伸びのときの見込み'));
+    }
+  } else if (tab === 'skill') {
+    for (const sk of SKILLS) {
+      const row = $('tabBody').querySelector(`[data-skill="${sk.id}"]`);
+      const lv = s.skills[sk.id] || 0;
+      row.querySelector('em').textContent = `Lv ${lv}`;
+      const locked = sk.need && !sk.need(s);
+      row.querySelector('small').textContent = locked ? '副業を Lv 2 にすると選べる' : (sk.work && s.retired) ? '引退したので伸ばせない' : sk.desc(lv);
+      const btn = row.querySelector('.buy');
+      btn.textContent = lv >= sk.max ? 'いっぱい' : fmt(skillCost(sk, lv));
+      btn.disabled = !canBuySkill(s, sk.id);
+    }
+  } else {
+    const lv = townLevel(s);
+    for (const b of BUILDS) {
+      const row = $('tabBody').querySelector(`[data-build="${b.id}"]`);
+      const n = s.builds[b.id] || 0;
+      row.querySelector('em').textContent = `${n} 軒`;
+      row.querySelector('small').textContent = lv < b.need ? `島が ${b.need} 段に育つと建てられる` : `1 軒で年 +${b.income}万円（いま年 ${Math.round(n * b.income * heirBonus(s))}万円）`;
+      const btn = row.querySelector('.buy');
+      btn.textContent = fmt(buildCost(b, n));
+      btn.disabled = !canBuild(s, b.id);
+    }
+  }
+}
+
 function render() {
   if (!s) return;
   $('age').textContent = s.age;
-  $('worth').textContent = fmt(netWorth(s));
-  $('worth').classList.toggle('neg', netWorth(s) < 0);
+  $('month').textContent = s.month;
+  const w = netWorth(s);
+  $('worth').textContent = fmt(w);
+  $('worth').classList.toggle('neg', w < 0);
   $('cash').textContent = fmt(s.cash);
   $('fund').textContent = fmt(s.fund);
   $('debt').textContent = fmt(s.debt + s.mortgage);
   $('debt').classList.toggle('neg', s.debt > 0);
-  $('incomeLabel').textContent = s.retired ? '年金／年' : '手取り／年';
-  $('salary').textContent = fmt(s.retired ? (s.age >= s.pensionAge ? s.pension : 0) : s.salary);
+  const b = budget(s), f = b.income - b.out;
+  $('flow').textContent = sign(f);
+  $('flow').className = f < 0 ? 'neg' : 'up';
   $('happyBar').style.width = s.happy + '%';
   $('healthBar').style.width = s.health + '%';
-  const seg = $('seg');
-  seg.replaceChildren(...SAVE_RATES.map(r => h('button', {
-    class: 'opt' + (Math.abs(s.saveRate - r) < 0.001 ? ' on' : ''),
-    'data-rate': r,
-    onclick: () => { s.saveRate = r; persist(); render(); },
-  }, r === 0 ? 'なし' : Math.round(r * 100) + '%')));
-  $('saveRow').classList.toggle('off', s.retired);
-  const blocked = !!s.pending || s.done || busy;
-  $('step').disabled = blocked;
-  $('step5').disabled = blocked;
+  $('pause').textContent = paused ? '▶' : '❚❚';
+  $('pause').classList.toggle('on', paused);
+  $('fast').textContent = '×' + fast;
+  $('fast').classList.toggle('on', fast > 1);
+  renderTab();
   town?.setLevel(townLevel(s));
   town?.setAge(s.age);
+  town?.setBuilds?.(s.builds);
 }
 
-function persist() { store.game = s; save(); }
+function persist() { if (s) s.savedAt = Date.now(); store.game = s; save(); }
 
 let toastTimer = 0;
 function toast(text, cls = '') {
@@ -68,20 +164,40 @@ function yearText(r) {
   return `${r.age} 歳：総資産 ${sign}${fmt(r.delta)}（投資 ${r.ret >= 0 ? '+' : ''}${pct}%）`;
 }
 
-function advance(years) {
+// n か月すすめる。年の終わりに出来事が来たら止まる。
+function advance(months) {
   if (!s || s.pending || s.done) return;
   let last = null;
-  for (let i = 0; i < years; i++) {
-    last = stepYear(s);
-    const ev = rollEvent(s);
-    if (ev) { s.pending = ev; break; }
+  for (let i = 0; i < months; i++) {
+    const y = stepMonth(s);
+    if (y) {
+      last = y;
+      const ev = rollEvent(s);
+      if (ev) { s.pending = ev; break; }
+    }
     if (s.done) break;
   }
   if (last) toast(yearText(last), last.delta >= 0 ? 'up' : 'down');
-  persist();
   render();
-  if (s.pending) showEvent(s.pending);
-  else if (s.done) finish();
+  if (s.pending) { persist(); showEvent(s.pending); }
+  else if (s.done) { persist(); finish(); }
+}
+
+let acc = 0, prev = 0, saveAcc = 0;
+function loop(now) {
+  const dt = Math.min(0.5, (now - (prev || now)) / 1000);
+  prev = now;
+  const running = s && !s.pending && !s.done && !paused && $('title').hidden && $('end').hidden;
+  if (running) {
+    const spm = LENGTHS[s.len ?? 1].spm / fast;
+    acc += dt;
+    let n = 0;
+    while (acc >= spm && n < 6) { acc -= spm; n++; }
+    if (n) advance(n);
+    saveAcc += dt;
+    if (saveAcc > 4) { saveAcc = 0; persist(); }
+  } else acc = 0;
+  requestAnimationFrame(loop);
 }
 
 function showEvent(id) {
@@ -125,6 +241,8 @@ function closeCard() {
 function finish() {
   const v = verdict(s);
   const w = netWorth(s);
+  const gain = heirEarned(s);
+  store.heir = (store.heir || 0) + gain;
   store.plays = (store.plays || 0) + 1;
   if (!store.best || w > store.best.worth) store.best = { worth: w, title: v.title };
   store.game = null;
@@ -140,12 +258,13 @@ function finish() {
       h('div', {}, h('small', {}, '残した資産'), h('b', { class: w < 0 ? 'neg' : '' }, fmt(w))),
       h('div', {}, h('small', {}, 'しあわせ'), h('b', {}, Math.round(s.happy))),
     ),
+    h('p', { class: 'heir', id: 'heirGain' }, `家訓を ${gain} つ残した（合わせて ${store.heir}・次の人生の収入 +${store.heir * 2}%）`),
     h('h3', {}, '年表'),
     h('ol', { class: 'log' }, s.log.slice(-14).map(x => h('li', {}, h('span', {}, `${x.age}歳`), x.text))),
     h('p', { class: 'small' }, `集めたまめ知識 ${learned} / ${total}`),
     h('div', { class: 'col' },
       h('button', { class: 'btn main', id: 'share', onclick: () => share(v, w) }, '結果を画像で共有'),
-      h('button', { class: 'btn lite', id: 'again', onclick: () => { end.hidden = true; startNew(); } }, 'もう一度、別の人生を'),
+      h('button', { class: 'btn lite', id: 'again', onclick: () => { end.hidden = true; startNew(); } }, '次の人生へ（家訓を受け継ぐ）'),
     ),
   ));
   end.hidden = false;
@@ -186,32 +305,58 @@ async function share(v, w) {
 }
 
 function startNew() {
-  s = newGame();
+  s = newGame(undefined, store.heir || 0);
+  s.len = store.len ?? 1;
+  paused = false; fast = 1;
   persist();
   $('title').hidden = true;
+  buildTab();
   render();
   showEvent(s.pending);
 }
 
 function resume() {
   s = store.game;
+  if (s.len == null) s.len = 1;
+  paused = false; fast = 1;
   $('title').hidden = true;
+  buildTab();
+  // 閉じていた間も少し進む（出来事が来たらそこで止まる）
+  const away = s.savedAt ? (Date.now() - s.savedAt) / 1000 : 0;
+  const n = Math.min(OFFLINE_MAX, Math.floor(away / LENGTHS[s.len].spm));
+  const before = netWorth(s);
+  if (n > 0 && !s.pending) {
+    advance(n);
+    toast(`留守のあいだに ${sign(netWorth(s) - before)}`, 'up');
+  }
   render();
   if (s.pending) showEvent(s.pending);
+}
+
+function lenSeg() {
+  const cur = store.len ?? 1;
+  $('lenSeg').replaceChildren(...LENGTHS.map((l, i) => h('button', {
+    class: 'opt' + (i === cur ? ' on' : ''), 'data-i': i,
+    onclick: () => { store.len = i; save(); lenSeg(); },
+  }, l.name, h('br'), h('small', {}, l.note))));
 }
 
 function titleScreen() {
   const r = [];
   if (store.best) r.push(`いちばん：${store.best.title}（${fmt(store.best.worth)}）`);
   if (store.plays) r.push(`${store.plays} 回の人生`);
+  if (store.heir) r.push(`家訓 ${store.heir}（収入 +${store.heir * 2}%）`);
   $('records').textContent = r.join('・');
-  $('resume').hidden = !(store.game && !store.game.done);
+  $('resume').hidden = !(store.game && !store.game.done && store.game.v === 2);
+  lenSeg();
 }
 
 $('start').addEventListener('click', startNew);
 $('resume').addEventListener('click', resume);
-$('step').addEventListener('click', () => advance(1));
-$('step5').addEventListener('click', () => advance(5));
+$('pause').addEventListener('click', () => { paused = !paused; render(); });
+$('fast').addEventListener('click', () => { fast = fast === 1 ? 3 : fast === 3 ? 10 : 1; render(); });
+$('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t) { tab = t; buildTab(); render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 
 try {
   town = createTown($('town'));
@@ -221,5 +366,6 @@ try {
   $('stage').classList.add('flat');
 }
 titleScreen();
+requestAnimationFrame(loop);
 
-window.__life = { get s() { return s; }, advance, pick, closeCard };
+window.__life = { get s() { return s; }, advance, pick, closeCard, setPaused: v => { paused = v; render(); } };
