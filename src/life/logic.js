@@ -30,6 +30,9 @@ export function newGame(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0, heir 
     heir,              // 前の人生から受け継いだ家訓
     month: 0,
     skills: {},
+    time: defaultTime(),
+    studyHours: 0,
+    sideHours: 0,
     builds: {},
     estate: 0,         // 自分の事業の値打ち
     style: 1,
@@ -101,20 +104,104 @@ export function marketReturn(s) {
   return mean;
 }
 
-// 稼ぐ力（買うほど強くなり、値段も上がる）。
+// お金で時間や伸びを買うもの（買うほど値段が上がる）。
 export const SKILLS = [
-  { id: 'study', name: '資格の勉強', desc: lv => `給料 +5%（いま +${Math.round((1.05 ** lv - 1) * 100)}%）`, base: 15, grow: 1.6, max: 15, work: true },
-  { id: 'side', name: '副業', desc: lv => `年 +6万円ずつ（いま ${fmtPlain(sideIncome({ skills: { side: lv, tools: 0 } }))}）`, base: 10, grow: 1.45, max: 25 },
-  { id: 'tools', name: '道具とパソコン', desc: lv => `副業の稼ぎ +15%（いま +${lv * 15}%）`, base: 25, grow: 1.8, max: 10, need: s => (s.skills.side || 0) >= 2 },
+  { id: 'course', name: '講座・スクール', desc: lv => `勉強の進み +20%（いま +${lv * 20}%）`, base: 20, grow: 1.7, max: 5, work: true },
+  { id: 'tools', name: '道具とパソコン', desc: lv => `副業の時給 +15%（いま +${lv * 15}%）`, base: 25, grow: 1.8, max: 10 },
+  { id: 'helper', name: '時短家電・家事代行', desc: lv => `家事 -20 分／日（いま -${lv * 20} 分）`, base: 30, grow: 1.9, max: 4 },
   { id: 'kakeibo', name: '家計の見直し', desc: lv => `生活費 -2%（いま -${Math.round((1 - 0.98 ** lv) * 100)}%）`, base: 8, grow: 1.7, max: 8 },
 ];
+
+// ── 時間（1 日 24 時間） ──────────────────
+// 仕事・家事・事業の手間は決まっていて、睡眠と残りの自由時間を自分で振り分ける。
+export const WORK_HOURS = 9;    // 通勤を含む
+export const ACTS = [
+  { id: 'study', name: '勉強（資格）', color: '#5b7fa6' },
+  { id: 'side', name: '副業', color: '#e9a15b' },
+  { id: 'exercise', name: '運動', color: '#3f9a5a' },
+  { id: 'play', name: '遊び・趣味', color: '#e9785b' },
+  { id: 'family', name: '家族・友だち', color: '#c97fb0' },
+];
+export const defaultTime = () => ({ sleep: 7, study: 0, side: 0, exercise: 0.5, play: 2, family: 1 });
+const kidsSmall = s => s.kids.filter(b => s.age - b >= 0 && s.age - b < 12).length;
+export function fixedHours(s) {
+  const work = s.retired ? 0 : WORK_HOURS;
+  const chores = Math.max(0.5, 2 + kidsSmall(s) * 1 - (s.skills.helper || 0) / 3);
+  const business = BUILDS.reduce((a, b) => a + b.hours * (s.builds[b.id] || 0), 0);
+  return { work, chores, business };
+}
+// 振り分けたあとに残る時間（のんびり）。
+export function restHours(s) {
+  const f = fixedHours(s), t = s.time;
+  return 24 - t.sleep - f.work - f.chores - f.business - ACTS.reduce((a, x) => a + t[x.id], 0);
+}
+// 時間を変える。残りが 0 を下回るなら、入るぶんだけにする。
+export function setTime(s, id, v) {
+  const lo = id === 'sleep' ? 5 : 0, hi = id === 'sleep' ? 9 : 8;
+  if (id === 'study' && s.retired) v = Math.min(v, 8);
+  const room = restHours(s) + s.time[id];
+  s.time[id] = Math.max(lo, Math.min(hi, v, Math.max(lo, room)));
+  return s.time[id];
+}
+// 時間が足りなくなったら（子ども・事業・引退など）遊び→副業→勉強→家族→運動の順に減らす。
+export function fitTime(s) {
+  for (const id of ['play', 'side', 'study', 'family', 'exercise', 'sleep']) {
+    const over = -restHours(s);
+    if (over <= 0) return;
+    const lo = id === 'sleep' ? 5 : 0;
+    s.time[id] = Math.max(lo, Math.floor((s.time[id] - over) * 2) / 2);
+  }
+}
+
+// 前の版の途中データに、時間の項目を足す（読むときに整える）。
+export function normalize(s) {
+  if (!s.time) s.time = defaultTime();
+  if (s.studyHours == null) s.studyHours = studyNeed(s.skills.study || 0);
+  if (s.sideHours == null) s.sideHours = 0;
+  delete s.skills.side;
+  fitTime(s);
+  return s;
+}
+
+// 勉強：たまった時間で資格の段が上がり、1 段ごとに給料 +3%。
+export const STUDY_MAX = 12;
+export const STUDY_GAIN = 0.03;
+export const studyNeed = lv => 200 * lv * (lv + 1);          // lv 段に必要な合計時間
+export const studyLevel = h => { let lv = 0; while (lv < STUDY_MAX && h >= studyNeed(lv + 1)) lv++; return lv; };
+export const studyPerMonth = s => s.time.study * 30 * (1 + 0.2 * (s.skills.course || 0));
+// 次の資格までの月数と、取れたときの手取りの増え方（年・65 歳まで）。
+export function studyOutlook(s) {
+  const lv = s.skills.study || 0;
+  if (lv >= STUDY_MAX || s.retired) return null;
+  const left = studyNeed(lv + 1) - (s.studyHours || 0);
+  const pm = studyPerMonth(s);
+  const months = pm > 0 ? Math.ceil(left / pm) : Infinity;
+  const gain = salaryNow(s) * STUDY_GAIN;
+  const years = Math.max(0, RETIRE_AGE - s.age - months / 12);
+  return { lv, left: Math.round(left), months, gain, total: gain * years };
+}
+// 副業：時給は経験でじわじわ上がる（万円／時）。
+export const sideRate = s => (0.08 + 0.00012 * Math.min(s.sideHours || 0, 1000)) * (1 + 0.15 * (s.skills.tools || 0)) * heirBonus(s);
+
+// しあわせ・からだの行き先（月ごとにここへ近づく）。
+export function wellbeing(s) {
+  const t = s.time, f = fixedHours(s), rest = restHours(s);
+  const fam = s.married || s.partner || s.kids.length > 0;
+  const busy = f.work + f.business + t.study + t.side;
+  const over = Math.max(0, busy - 11);
+  const happy = STYLES[s.style].happy + (t.play - 2) * 5 + (fam ? (t.family - 1.5) * 5 : (t.family - 1) * 1.5)
+    + Math.min(rest, 4) * 1.5 - 3 - over * 3;
+  const health = (t.exercise - 0.5) * 2 + Math.min(0, t.sleep - 7) * 3 + Math.max(0, t.sleep - 7) * 0.5 - over * 0.8;
+  return { happy: Math.max(5, Math.min(100, happy)), healthYear: health, over };
+}
+
 // 自分の事業（持つほど毎年の収入が増える。数を増やすほど高くなる）。need は始められる総資産（万円）。
 export const BUILDS = [
-  { id: 'stall', name: '週末の屋台', unit: '台', income: 5, base: 40, grow: 1.35, need: 0, desc: '休みの日に屋台を出す' },
-  { id: 'make', name: 'ものを作って売る', unit: '品', income: 12, base: 120, grow: 1.4, need: 200, desc: '自分の製品を作り、ネットで売る' },
-  { id: 'room', name: '部屋を貸す', unit: '部屋', income: 20, base: 300, grow: 1.3, need: 500, desc: '部屋を買って人に貸す（不動産）' },
-  { id: 'shop', name: '自分の店', unit: '店', income: 70, base: 1200, grow: 1.3, need: 1200, desc: '店を開き、人を雇って回す' },
-  { id: 'apart', name: 'アパート経営', unit: '棟', income: 260, base: 5000, grow: 1.3, need: 2500, desc: '一棟まるごと持って貸す' },
+  { id: 'stall', name: '週末の屋台', unit: '台', hours: 0.5, income: 8, base: 40, grow: 1.35, need: 0, desc: '休みの日に屋台を出す' },
+  { id: 'make', name: 'ものを作って売る', unit: '品', hours: 0.7, income: 18, base: 120, grow: 1.4, need: 200, desc: '自分の製品を作り、ネットで売る' },
+  { id: 'room', name: '部屋を貸す', unit: '部屋', hours: 0.1, income: 20, base: 300, grow: 1.3, need: 500, desc: '部屋を買って人に貸す（不動産）' },
+  { id: 'shop', name: '自分の店', unit: '店', hours: 1, income: 80, base: 1200, grow: 1.3, need: 1200, desc: '店を開き、人を雇って回す' },
+  { id: 'apart', name: 'アパート経営', unit: '棟', hours: 0.3, income: 260, base: 5000, grow: 1.3, need: 2500, desc: '一棟まるごと持って貸す' },
 ];
 export const STYLES = [
   { name: '質素', mul: 0.85, happy: 48 },
@@ -131,8 +218,8 @@ const fmtPlain = n => Math.round(n) + '万円';
 export const skillCost = (sk, lv) => Math.round(sk.base * sk.grow ** lv);
 export const buildCost = (b, n) => Math.round(b.base * b.grow ** n);
 export const heirBonus = s => 1 + 0.02 * (s.heir || 0);
-export const salaryNow = s => s.retired ? 0 : s.salary * 1.05 ** (s.skills.study || 0) * heirBonus(s);
-export const sideIncome = s => 6 * (s.skills.side || 0) * (1 + 0.15 * (s.skills.tools || 0)) * (s.heir ? heirBonus(s) : 1);
+export const salaryNow = s => s.retired ? 0 : s.salary * (1 + STUDY_GAIN) ** (s.skills.study || 0) * heirBonus(s) * (s.health < 30 ? 0.85 : 1);
+export const sideIncome = s => s.time ? s.time.side * 30 * 12 * sideRate(s) : 0;   // 年
 export const buildIncome = s => BUILDS.reduce((a, b) => a + b.income * (s.builds[b.id] || 0), 0) * (s.heir ? heirBonus(s) : 1);
 export const livingNow = s => s.living * STYLES[s.style].mul * 0.98 ** (s.skills.kakeibo || 0);
 
@@ -151,7 +238,7 @@ export function buySkill(s, id) {
 }
 export function canBuild(s, id) {
   const b = BUILDS.find(x => x.id === id);
-  return !!b && netWorth(s) >= b.need && s.cash >= buildCost(b, s.builds[id] || 0);
+  return !!b && netWorth(s) >= b.need && s.cash >= buildCost(b, s.builds[id] || 0) && restHours(s) >= b.hours;
 }
 export function build(s, id) {
   if (!canBuild(s, id)) return false;
@@ -191,7 +278,6 @@ function yearEnd(s) {
   if (s.age > 45) adj(s, 'health', -(s.age > 65 ? 1.6 : 0.8));
   if (s.debt > 300) adj(s, 'happy', -3);
   if (s.cash < 30 && !s.retired) adj(s, 'happy', -2);
-  adj(s, 'happy', (STYLES[s.style].happy - s.happy) * 0.06);
   const after = netWorth(s);
   s.history.push(after);
   if (s.age >= END_AGE) s.done = true;
@@ -229,6 +315,19 @@ export function stepMonth(s) {
     if (s.debt > 0 && s.fund > 0) { const sell = Math.min(s.fund, s.debt); s.fund -= sell; s.debt -= sell; }
   }
   if (s.cash < 0) { s.debt += -s.cash; s.cash = 0; }
+
+  // 時間の使い方
+  fitTime(s);
+  s.sideHours = (s.sideHours || 0) + s.time.side * 30;
+  if (!s.retired) {
+    s.studyHours = (s.studyHours || 0) + studyPerMonth(s);
+    const lv = studyLevel(s.studyHours);
+    if (lv > (s.skills.study || 0)) { s.skills.study = lv; addLog(s, `資格を取った（${lv} 段目、給料 +3%）`); s.news = `資格を取った！ 給料 +3%（${lv} 段目）`; }
+  }
+  const wb = wellbeing(s);
+  adj(s, 'happy', (wb.happy - s.happy) * 0.08);
+  adj(s, 'health', wb.healthYear / 12);
+  if (s.happy < 25) adj(s, 'health', -0.15);
 
   s.month++;
   return s.month >= 12 ? yearEnd(s) : null;

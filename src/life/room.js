@@ -200,6 +200,12 @@ class Actor {
       else if (this.spot.pose === 'cook') { u.arms[1].rotation.x = -1.0 + sin(k) * 0.3; }
       else if (this.spot.pose === 'eat') { u.arms[1].rotation.x = -1.2 + Math.max(0, sin(k * 0.5)) * 0.8; }
       else if (this.spot.pose === 'water') { u.arms[0].rotation.x = -1.0; u.arms[0].rotation.z = sin(k * 0.4) * 0.1; }
+      else if (this.spot.pose === 'exercise') {
+        const j = Math.abs(sin(now * 4));
+        u.arms[0].rotation.z = -0.3 - j * 2.4; u.arms[1].rotation.z = 0.3 + j * 2.4;
+        u.legs[0].rotation.z = -j * 0.25; u.legs[1].rotation.z = j * 0.25;
+        u.body.position.y = j * 0.06;
+      }
       else if (this.spot.pose === 'sleep') { u.body.position.y = 0.38 + sin(now * 1.5) * 0.006; }
       else if (this.spot.pose === 'sit') { u.head.rotation.y = sin(now * 0.5) * 0.3; }
       if (this.t > this.wait) { this.state = 'idle'; this.t = 0; this.wait = 0.2; this.pose('stand'); }
@@ -284,13 +290,21 @@ export function buildRoom(sky) {
     window: { at: [0.6, -0.95], face: PI, pose: 'stand', time: 3, label: '窓の外をながめる' },
     piano: { at: [1.05, -0.95], face: PI / 2, pose: 'type', time: 5, label: 'ピアノ', tier: 3 },
     walk: { at: [0.3, 0.3], face: 0, pose: 'stand', time: 1.5, label: null },
+    study: { at: [0.25, -0.82], face: PI, pose: 'type', time: 6, label: '勉強中' },
+    side: { at: [0.25, -0.82], face: PI, pose: 'type', time: 6, label: '副業中' },
+    exercise: { at: [0.75, 0.15], face: 0.8, pose: 'exercise', time: 5, label: '運動中' },
+    game: { at: [1.05, 0.98], face: PI, pose: 'sit', time: 6, label: 'ゲームと趣味', tier: 1 },
+    family: { at: [0.8, 0.98], face: PI, pose: 'sit', time: 5, label: '家族の時間', tier: 1 },
+    talk: { at: [-0.45, 0.58], face: 0, pose: 'eat', time: 4, label: '家族の時間' },
+    sleep: { at: [-1.05, -1.2], face: 0, pose: 'sleep', time: 6, label: 'ねている' },
+    hobby: { at: [-0.55, -0.75], face: PI / 2, pose: 'sit', time: 5, label: '趣味の時間' },
     play: { at: [0.5, 0.5], face: 0.5, pose: 'sit', time: 3, label: null },
   };
 
   let info = { working: true, tier: 0, age: 22, married: false, kids: [], partner: false };
   const usable = id => (SPOTS[id].tier || 0) <= info.tier;
   const choose = (list, avoid) => {
-    const ok = list.filter(([id]) => usable(id) && SPOTS[id] !== avoid);
+    const ok = list.filter(([id, w]) => w > 0 && usable(id) && SPOTS[id] !== avoid);
     let tot = ok.reduce((a, x) => a + x[1], 0), r = Math.random() * tot;
     for (const [id, w] of ok) { r -= w; if (r <= 0) return SPOTS[id]; }
     return SPOTS.walk;
@@ -298,9 +312,19 @@ export function buildRoom(sky) {
   const me = person({ shirt: 0x3f8f8a, pants: 0x3b4a5e, hair: 0x3b2a20 });
   me.position.set(0.3, 0, 0.3);
   room.add(me);
-  const hero = new Actor(me, prev => choose(info.working
-    ? [['desk', 4], ['cook', 1.2], ['eat', 1.2], ['bed', 0.8], ['sofa', 1.2], ['plant', 0.5], ['window', 0.5], ['piano', 0.6]]
-    : [['read', 1], ['cook', 1.2], ['eat', 1.2], ['bed', 1.2], ['sofa', 2], ['plant', 1.2], ['window', 1], ['piano', 1.2]], prev));
+  // 振り分けた時間のとおりに過ごす（長い時間ほど選ばれやすい）。
+  const hero = new Actor(me, prev => {
+    const t = info.time || { sleep: 7, study: 0, side: 0, exercise: 0.5, play: 2, family: 1 };
+    const fam = info.married || info.partner || info.kids.some(k => k >= 0 && k < 22);
+    return choose([
+      [info.working ? 'desk' : 'read', info.working ? 9 * 0.35 : 0.6],
+      ['cook', 0.8], ['eat', 0.8], ['plant', 0.3], ['window', 0.3],
+      ['sleep', t.sleep * 0.2], ['bed', 0.3],
+      ['study', t.study], ['side', t.side], ['exercise', t.exercise * 1.5],
+      ['game', t.play * 0.6], ['hobby', t.play * 0.4], ['sofa', t.play * 0.3], ['piano', t.play * 0.4],
+      [fam ? 'family' : 'window', t.family * 0.6], [fam ? 'talk' : 'sofa', t.family * 0.4],
+    ], prev);
+  });
 
   const mate = person({ shirt: 0xe9785b, pants: 0x6a5a4a, hair: 0x5a3a28 });
   mate.position.set(-0.2, 0, 0.6); mate.visible = false; room.add(mate);

@@ -1,6 +1,6 @@
 // 画面と流れ。計算は logic.js、部屋の 3D は scene.js と room.js。
 import { newGame, stepMonth, rollEvent, choose, eventOf, netWorth, verdict, fmt, SAVE_RATES, END_AGE, RETIRE_AGE,
-  SKILLS, BUILDS, STYLES, RISKS, skillCost, buildCost, canBuySkill, buySkill, canBuild, build, budget, project, heirEarned, heirBonus } from './logic.js';
+  SKILLS, BUILDS, ACTS, WORK_HOURS, fixedHours, restHours, setTime, wellbeing, studyOutlook, sideRate, normalize, STYLES, RISKS, skillCost, buildCost, canBuySkill, buySkill, canBuild, build, budget, project, heirEarned, heirBonus } from './logic.js';
 import { EVENTS } from './events.js';
 import { createScene } from './scene.js';
 
@@ -55,7 +55,21 @@ function buildTab() {
   town?.resize();
   const body = $('tabBody');
   if (tab === 'home') { body.replaceChildren(); return; }
-  if (tab === 'money') {
+  if (tab === 'time') {
+    const step = (id, d) => h('button', { class: 'stp', 'data-act': id, 'data-d': d, onclick: () => { setTime(s, id, s.time[id] + d); persist(); render(); } }, d > 0 ? '+' : '−');
+    const row = (id, name, color) => h('div', { class: 'trow', 'data-row': id },
+      h('i', { class: 'sw', style: `background:${color}` }),
+      h('div', { class: 'what' }, h('b', {}, name), h('small', {})),
+      step(id, -0.5), h('span', { class: 'hrs' }), step(id, 0.5));
+    body.replaceChildren(
+      h('div', { class: 'day', id: 'dayBar' }),
+      h('p', { class: 'dayNote', id: 'dayNote' }),
+      h('div', { class: 'wb', id: 'wb' }),
+      row('sleep', '睡眠', '#9aa9bf'),
+      ...ACTS.map(a => row(a.id, a.name, a.color)),
+      h('p', { class: 'dayNote', id: 'fixedNote' }),
+    );
+  } else if (tab === 'money') {
     body.replaceChildren(
       h('div', { class: 'set' + (s.retired ? ' off' : ''), id: 'saveRow' }, h('span', {}, '積立'),
         seg('seg', SAVE_RATES.map(r => r === 0 ? 'なし' : Math.round(r * 100) + '%'), SAVE_RATES.findIndex(r => Math.abs(r - s.saveRate) < 0.001), i => { s.saveRate = SAVE_RATES[i]; })),
@@ -70,7 +84,7 @@ function buildTab() {
       h('button', { class: 'buy', onclick: onBuy }));
     body.replaceChildren(
       h('div', { class: 'job', id: 'job' }),
-      h('h4', {}, '稼ぐ力をのばす'),
+      h('h4', {}, 'お金で時間と伸びを買う'),
       ...SKILLS.map(sk => row({ 'data-skill': sk.id }, sk.name, () => { if (buySkill(s, sk.id)) { toast(`${sk.name}をのばした`, 'up'); persist(); render(); } })),
       h('h4', {}, '自分の事業'),
       ...BUILDS.map(b => row({ 'data-build': b.id }, b.name, () => { if (build(s, b.id)) { toast(`${b.name}：1 ${b.unit}ふやした`, 'up'); persist(); render(); } })),
@@ -80,8 +94,47 @@ function buildTab() {
 }
 
 let lastProj = -1;
+const SEG = { sleep: '#9aa9bf', work: '#55606e', chores: '#b9a07e', business: '#8a6040', rest: '#e6dccb' };
 function renderTab() {
   if (tab === 'home') return;
+  if (tab === 'time') {
+    const f = fixedHours(s), t = s.time, rest = Math.max(0, restHours(s));
+    const segs = [['sleep', t.sleep, SEG.sleep], ['work', f.work, SEG.work], ['chores', f.chores, SEG.chores], ['business', f.business, SEG.business],
+      ...ACTS.map(a => [a.id, t[a.id], a.color]), ['rest', rest, SEG.rest]];
+    $('dayBar').replaceChildren(...segs.filter(x => x[1] > 0).map(([id, v, c]) => h('i', { style: `width:${v / 24 * 100}%;background:${c}`, title: id })));
+    $('dayNote').textContent = `1 日 24 時間：睡眠 ${t.sleep}・仕事 ${f.work}・家事 ${+f.chores.toFixed(1)}${f.business ? `・事業 ${+f.business.toFixed(1)}` : ''}・自由に使う ${+(24 - t.sleep - f.work - f.chores - f.business).toFixed(1)} 時間（のんびり ${+rest.toFixed(1)}）`;
+    const wb = wellbeing(s);
+    $('wb').replaceChildren(...[
+      h('span', {}, 'しあわせの行き先 ', h('b', { class: wb.happy < s.happy - 1 ? 'neg' : wb.happy > s.happy + 1 ? 'up' : '' }, Math.round(wb.happy)), `（いま ${Math.round(s.happy)}）`),
+      h('span', {}, 'からだ ', h('b', { class: wb.healthYear < 0 ? 'neg' : 'up' }, `年 ${wb.healthYear >= 0 ? '+' : ''}${wb.healthYear.toFixed(1)}`), s.age > 45 ? '（年齢で −' + (s.age > 65 ? 1.6 : 0.8) + '）' : ''),
+      wb.over > 0 ? h('span', { class: 'neg' }, `働きすぎ ${+wb.over.toFixed(1)} 時間`) : null,
+    ].filter(Boolean));
+    const fam = s.married || s.partner || s.kids.length > 0;
+    const pm = n => (n >= 0 ? '+' : '−') + Math.abs(Math.round(n * 10) / 10);
+    const effect = {
+      sleep: `からだ 年 ${pm(Math.min(0, t.sleep - 7) * 3 + Math.max(0, t.sleep - 7) * 0.5)}（7 時間より少ないと弱る）`,
+      study: (() => {
+        if (s.retired) return '引退したので給料は上がらない';
+        const o = studyOutlook(s);
+        if (!o) return '資格はいちばん上まで取った';
+        if (o.months === Infinity) return `0 時間だと資格は増えない（次まで ${o.left} 時間）`;
+        return `次の資格まで あと ${o.months} か月 → 手取り 年 +${fmt(o.gain)}・65 歳までで +${fmt(o.total)}`;
+      })(),
+      side: t.side > 0 ? `月 +${fmt(t.side * 30 * sideRate(s))}（時給 ${Math.round(sideRate(s) * 10000).toLocaleString()} 円、続けると上がる）` : '0 時間：副業の収入なし',
+      exercise: `からだ 年 ${pm((t.exercise - 0.5) * 2)}`,
+      play: `しあわせ ${pm((t.play - 2) * 5)}`,
+      family: fam ? `しあわせ ${pm((t.family - 1.5) * 5)}（家族がいると大きい）` : `しあわせ ${pm((t.family - 1) * 1.5)}`,
+    };
+    for (const id of ['sleep', ...ACTS.map(a => a.id)]) {
+      const r = $('tabBody').querySelector(`[data-row="${id}"]`);
+      r.querySelector('.hrs').textContent = `${+t[id].toFixed(1)} 時間`;
+      r.querySelector('small').textContent = effect[id];
+      r.querySelectorAll('.stp')[0].disabled = t[id] <= (id === 'sleep' ? 5 : 0);
+      r.querySelectorAll('.stp')[1].disabled = rest < 0.5 || t[id] >= (id === 'sleep' ? 9 : 8);
+    }
+    $('fixedNote').textContent = s.retired ? '引退したので仕事の 9 時間が自由になった。' : `仕事は通勤を含めて ${WORK_HOURS} 時間。家事は子どもがいると増え、時短家電で減らせる（「仕事」タブ）。`;
+    return;
+  }
   if (tab === 'money') {
     const b = budget(s);
     const li = (k, v, cls = '') => h('li', { class: cls }, h('span', {}, k), h('span', {}, (v >= 0 ? '' : '-') + fmt(Math.abs(v))));
@@ -128,10 +181,11 @@ function renderTab() {
       const row = $('tabBody').querySelector(`[data-build="${bz.id}"]`);
       const n = s.builds[bz.id] || 0;
       row.querySelector('em').textContent = `${n} ${bz.unit}`;
-      row.querySelector('small').textContent = w < bz.need ? `総資産 ${fmt(bz.need)}になると始められる` : `${bz.desc}。1 ${bz.unit}で年 +${bz.income}万円（いま年 ${Math.round(n * bz.income * heirBonus(s))}万円）`;
+      row.querySelector('small').textContent = w < bz.need ? `総資産 ${fmt(bz.need)}になると始められる` : `${bz.desc}。1 ${bz.unit}で年 +${bz.income}万円・手間 1 日 ${bz.hours * 60} 分（いま年 ${Math.round(n * bz.income * heirBonus(s))}万円）`;
       const btn = row.querySelector('.buy');
       btn.textContent = fmt(buildCost(bz, n));
       btn.disabled = !canBuild(s, bz.id);
+      if (w >= bz.need && restHours(s) < bz.hours) row.querySelector('small').textContent = `時間が足りない（1 日 ${bz.hours * 60} 分いる）。「時間」タブで空ける`;
     }
   }
 }
@@ -168,7 +222,7 @@ function lifeInfo() {
   const w = netWorth(s);
   let tier = w < 300 ? 0 : w < 1500 ? 1 : w < 5000 ? 2 : 3;
   tier = Math.max(0, Math.min(3, tier + (s.style - 1)));
-  return { tier, owned: s.home > 0, age: s.age, working: !s.retired, married: s.married, partner: s.partner, kids: s.kids.map(b => s.age - b) };
+  return { tier, owned: s.home > 0, age: s.age, working: !s.retired, married: s.married, partner: s.partner, kids: s.kids.map(b => s.age - b), time: s.time };
 }
 
 let lastDoing = '';
@@ -209,7 +263,8 @@ function advance(months) {
     }
     if (s.done) break;
   }
-  if (last) toast(yearText(last), last.delta >= 0 ? 'up' : 'down');
+  if (s.news) { toast(s.news, 'up'); s.news = null; }
+  else if (last) toast(yearText(last), last.delta >= 0 ? 'up' : 'down');
   render();
   if (s.pending) { persist(); showEvent(s.pending); }
   else if (s.done) { persist(); finish(); }
@@ -350,7 +405,7 @@ function startNew() {
 }
 
 function resume() {
-  s = store.game;
+  s = normalize(store.game);
   if (s.len == null) s.len = 1;
   paused = false; fast = 1;
   $('title').hidden = true;

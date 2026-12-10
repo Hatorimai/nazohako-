@@ -42,10 +42,16 @@ try {
     if (!(await p.$('#proj b'))) fail('見込みが出る');
     // 稼ぐ力を買う
     await p.evaluate(() => { window.__life.s.cash = 500; });
+    // 時間を振り分ける
+    await p.click('#tabs [data-tab="time"]');
+    const st0 = await p.evaluate(() => window.__life.s.time.study);
+    await p.click('[data-row="study"] .stp[data-d="0.5"]');
+    if (await p.evaluate(() => window.__life.s.time.study) !== st0 + 0.5) fail('勉強の時間を増やせる');
+    if (!/次の資格まで/.test(await p.textContent('[data-row="study"] small'))) fail('勉強の見返りが数字で出る');
     await p.click('#tabs [data-tab="work"]');
     if (!(await p.$('#job small'))) fail('いまの仕事が出る');
-    await p.click('[data-skill="side"] .buy');
-    if (await p.evaluate(() => window.__life.s.skills.side) !== 1) fail('副業を買える');
+    await p.click('[data-skill="kakeibo"] .buy');
+    if (await p.evaluate(() => window.__life.s.skills.kakeibo) !== 1) fail('家計の見直しを買える');
     await p.click('[data-build="stall"] .buy');
     if (await p.evaluate(() => window.__life.s.builds.stall) !== 1) fail('屋台を始められる');
     if (shots) await p.screenshot({ path: `${shots}/play-${vp.width}.png` });
