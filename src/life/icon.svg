@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#cfe8f5"/><ellipse cx="32" cy="42" rx="22" ry="7" fill="#8fcf7a"/><path d="M14 43 L32 60 L50 43 Z" fill="#c9b08f"/><rect x="22" y="26" width="14" height="12" fill="#f3e6cf"/><path d="M20 27 L29 19 L38 27 Z" fill="#d06a4e"/><rect x="39" y="20" width="8" height="18" fill="#cfd9e6"/><circle cx="48" cy="14" r="5" fill="#e9785b"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#cfe8f5"/>
+  <polygon points="32,50 56,38 32,26 8,38" fill="#e8d6bb"/>
+  <polygon points="8,38 8,16 32,4 32,26" fill="#f6efe4"/>
+  <polygon points="32,26 32,4 56,16 56,38" fill="#efe4d3"/>
+  <polygon points="8,38 32,50 32,56 8,44" fill="#b9a07e"/>
+  <polygon points="32,50 56,38 56,44 32,56" fill="#a58c6a"/>
+  <circle cx="20" cy="20" r="6.5" fill="#fff" stroke="#3f8f8a" stroke-width="1.6"/>
+  <path d="M20 16.5V20l2.6 1.6" stroke="#3b3026" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+  <rect x="40" y="15" width="10" height="8" rx="1" fill="#bfe3f2" stroke="#fff" stroke-width="1.2" transform="skewY(26.5) translate(0,-20)"/>
+  <rect x="30" y="34" width="5" height="8" rx="2" fill="#37475e"/>
+  <rect x="29" y="28" width="7" height="8" rx="3" fill="#3f8f8a"/>
+  <circle cx="32.5" cy="25" r="3.6" fill="#f2cfae"/>
+  <path d="M28.9 24.4a3.6 3.6 0 0 1 7.2 0c-1.6-.9-5.6-.9-7.2 0z" fill="#3b2a20"/>
+  <circle cx="44" cy="38" r="4.5" fill="#f0c14b" stroke="#d49a2a" stroke-width="1.2"/>
+  <text x="44" y="40.4" font-size="6" text-anchor="middle" fill="#8a5a1a" font-family="sans-serif" font-weight="700">¥</text>
+</svg>

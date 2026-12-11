@@ -141,3 +141,36 @@ button { font: inherit; color: inherit; }
 .stp { width: 34px; height: 34px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); font-size: 18px; font-weight: 700; cursor: pointer; flex: none; }
 .stp:disabled { opacity: .3; }
 .hrs { width: 4.2em; text-align: center; font-weight: 700; font-size: 14px; flex: none; }
+
+/* 古い iOS（dvh・inset が使えない）向け */
+@supports not (height: 100dvh) { #app { height: 100vh; height: -webkit-fill-available; } }
+@supports not (inset: 0) {
+  #town, .overlay { top: 0; right: 0; bottom: 0; left: 0; }
+  #top { top: 8px; left: 10px; right: 10px; }
+  #card { left: 0; right: 0; bottom: 0; top: auto; }
+}
+
+/* 設定・説明・演出 */
+.btn.wide { width: 100%; margin-top: 8px; }
+.btn.danger { color: var(--bad); border-color: #f0c9bf; }
+#gear2 { margin-top: 4px; font-size: 14px; padding: 10px 14px; }
+.tog { display: flex; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 8px 0; font-weight: 700; }
+.tog input { width: 22px; height: 22px; accent-color: var(--accent); }
+.small.left { text-align: left; margin: 14px 2px 4px; }
+#settings h2 { margin: 0 0 6px; font-size: 24px; }
+#coach { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 70px); z-index: 20; display: flex; justify-content: center; padding: 0 14px; pointer-events: none; }
+#coach[hidden] { display: none; }
+#coach.low { bottom: calc(env(safe-area-inset-bottom) + 90px); }
+#coach:not(.low) { top: calc(env(safe-area-inset-top) + 150px); bottom: auto; }
+.coachCard { pointer-events: auto; max-width: 420px; width: 100%; background: var(--ink); color: #fff; border-radius: 18px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(40,30,20,.3); animation: rise .25s ease-out; }
+.coachCard .kicker { color: #9fd6cf; }
+.coachCard h3 { margin: 4px 0 6px; font-size: 18px; }
+.coachCard p { margin: 0 0 12px; line-height: 1.7; font-size: 14px; }
+.row2 { display: flex; gap: 8px; }
+.row2 .btn { padding: 10px 14px; font-size: 15px; }
+.row2 .btn.lite { background: transparent; color: #fff; border-color: rgba(255,255,255,.3); }
+.confetti { position: absolute; inset: 0; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+.confetti i { position: absolute; top: 30%; width: 8px; height: 12px; border-radius: 2px; animation: fall 1.5s cubic-bezier(.2,.7,.4,1) forwards; }
+@keyframes fall { from { transform: translate(0, 0) rotate(0); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
+.tabs button:active, .stp:active, .pill:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }

@@ -1,0 +1,17 @@
+{
+  "name": "ライフ早回し",
+  "short_name": "ライフ早回し",
+  "description": "時間とお金の使い方で 80 年が変わる人生シミュレーション",
+  "start_url": "./life.html",
+  "scope": "./life",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbf6ee",
+  "theme_color": "#cfe8f5",
+  "lang": "ja",
+  "icons": [
+    { "src": "src/life/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "src/life/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "src/life/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

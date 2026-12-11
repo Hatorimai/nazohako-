@@ -1,5 +1,5 @@
 // ホームの 3D：部屋（room.js）を描き、年齢で窓の空が朝から夕方へ変わる。
-import * as THREE from 'three';
+import * as THREE from '../../vendor/three/build/three.module.min.js';
 import { buildRoom } from './room.js';
 
 export function createScene(canvas) {

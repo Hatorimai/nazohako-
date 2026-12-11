@@ -28,6 +28,15 @@ try {
     await p.waitForSelector('#next');
     if (!(await p.$('#card .tip'))) fail('まめ知識が出る');
     await p.click('#next');
+    // はじめての説明（4 枚）
+    await p.waitForSelector('#coach:not([hidden]) #coachNext', { timeout: 3000 }).catch(() => fail('はじめての説明が出る'));
+    for (let i = 0; i < 4; i++) if (await p.$('#coach:not([hidden]) #coachNext')) await p.click('#coachNext');
+    if (!(await p.$('#coach[hidden]'))) fail('説明を最後まで進めると閉じる');
+    // 設定
+    await p.click('#gear');
+    await p.click('#pref-sound');
+    if (await p.evaluate(() => JSON.parse(localStorage.getItem('lifehaya:prefs')).sound) !== false) fail('効果音を切れる');
+    await p.click('#closeSettings');
     if (await p.evaluate(() => window.__life.s.saveRate) !== 0.1) fail('積立 1 割');
     await p.click('#tabs [data-tab="money"]');
     await p.click('#seg [data-i="2"]');

@@ -11,10 +11,15 @@
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="src/life/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="life.webmanifest">
+<link rel="apple-touch-icon" href="src/life/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ライフ早回し">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="src/life/life.css">
-<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/jsm/"}}</script>
 </head>
 <body>
 <div id="app">
@@ -28,6 +33,7 @@
           <span title="からだ"><i class="dot health"></i><span class="bar"><i id="healthBar"></i></span></span>
         </div>
         <div id="clock">
+          <button id="gear" class="pill" aria-label="設定">⚙</button>
           <button id="pause" class="pill" aria-label="止める">❚❚</button>
           <button id="fast" class="pill">×1</button>
         </div>
@@ -76,12 +82,15 @@
       <button id="resume" class="btn lite" hidden>つづきから</button>
     </div>
     <p id="records" class="small"></p>
+    <button id="gear2" class="btn lite">設定・ホーム画面に追加</button>
     <p class="note">数字はゲーム用に単純化しています。実際のお金の判断は、公的な情報で確かめてください。</p>
     <p class="note"><a href="./">なぞ箱屋</a>・<a href="rpg.html">なぞ箱街道</a> もどうぞ</p>
   </div>
 </div>
 
 <div id="end" class="overlay" hidden></div>
+<div id="settings" class="overlay" hidden></div>
+<div id="coach" hidden></div>
 
 <script type="module" src="src/life/main.js"></script>
 </body>

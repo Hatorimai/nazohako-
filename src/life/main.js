@@ -2,7 +2,7 @@
 import { newGame, stepMonth, rollEvent, choose, eventOf, netWorth, verdict, fmt, SAVE_RATES, END_AGE, RETIRE_AGE,
   SKILLS, BUILDS, ACTS, WORK_HOURS, fixedHours, restHours, setTime, wellbeing, studyOutlook, sideRate, normalize, STYLES, RISKS, skillCost, buildCost, canBuySkill, buySkill, canBuild, build, budget, project, heirEarned, heirBonus } from './logic.js';
 import { EVENTS } from './events.js';
-import { createScene } from './scene.js';
+import { prefs, savePrefs, sfx, buzz, confetti, countTo, install, isStandalone, isIOS, registerSW } from './app.js';
 
 const KEY = 'lifehaya:v1';
 const $ = id => document.getElementById(id);
@@ -56,7 +56,7 @@ function buildTab() {
   const body = $('tabBody');
   if (tab === 'home') { body.replaceChildren(); return; }
   if (tab === 'time') {
-    const step = (id, d) => h('button', { class: 'stp', 'data-act': id, 'data-d': d, onclick: () => { setTime(s, id, s.time[id] + d); persist(); render(); } }, d > 0 ? '+' : '−');
+    const step = (id, d) => h('button', { class: 'stp', 'data-act': id, 'data-d': d, onclick: () => { setTime(s, id, s.time[id] + d); sfx.tap(); buzz(6); persist(); render(); } }, d > 0 ? '+' : '−');
     const row = (id, name, color) => h('div', { class: 'trow', 'data-row': id },
       h('i', { class: 'sw', style: `background:${color}` }),
       h('div', { class: 'what' }, h('b', {}, name), h('small', {})),
@@ -85,9 +85,9 @@ function buildTab() {
     body.replaceChildren(
       h('div', { class: 'job', id: 'job' }),
       h('h4', {}, 'お金で時間と伸びを買う'),
-      ...SKILLS.map(sk => row({ 'data-skill': sk.id }, sk.name, () => { if (buySkill(s, sk.id)) { toast(`${sk.name}をのばした`, 'up'); persist(); render(); } })),
+      ...SKILLS.map(sk => row({ 'data-skill': sk.id }, sk.name, () => { if (buySkill(s, sk.id)) { sfx.coin(); buzz(15); toast(`${sk.name}をのばした`, 'up'); persist(); render(); } })),
       h('h4', {}, '自分の事業'),
-      ...BUILDS.map(b => row({ 'data-build': b.id }, b.name, () => { if (build(s, b.id)) { toast(`${b.name}：1 ${b.unit}ふやした`, 'up'); persist(); render(); } })),
+      ...BUILDS.map(b => row({ 'data-build': b.id }, b.name, () => { if (build(s, b.id)) { sfx.coin(); buzz(15); toast(`${b.name}：1 ${b.unit}ふやした`, 'up'); persist(); render(); } })),
     );
   }
   lastProj = -1;
@@ -195,7 +195,7 @@ function render() {
   $('age').textContent = s.age;
   $('month').textContent = s.month;
   const w = netWorth(s);
-  $('worth').textContent = fmt(w);
+  countTo($('worth'), w, fmt);
   $('worth').classList.toggle('neg', w < 0);
   $('cash').textContent = fmt(s.cash);
   $('fund').textContent = fmt(s.fund);
@@ -263,8 +263,8 @@ function advance(months) {
     }
     if (s.done) break;
   }
-  if (s.news) { toast(s.news, 'up'); s.news = null; }
-  else if (last) toast(yearText(last), last.delta >= 0 ? 'up' : 'down');
+  if (s.news) { toast(s.news, 'up'); s.news = null; sfx.chime(); buzz([20, 40, 20]); confetti($('stage')); }
+  else if (last) { toast(yearText(last), last.delta >= 0 ? 'up' : 'down'); if (last.delta < 0) sfx.down(); }
   render();
   if (s.pending) { persist(); showEvent(s.pending); }
   else if (s.done) { persist(); finish(); }
@@ -274,7 +274,7 @@ let acc = 0, prev = 0, saveAcc = 0;
 function loop(now) {
   const dt = Math.min(0.5, (now - (prev || now)) / 1000);
   prev = now;
-  const running = s && !s.pending && !s.done && !paused && $('title').hidden && $('end').hidden;
+  const running = s && !s.pending && !s.done && !paused && $('title').hidden && $('end').hidden && $('settings').hidden;
   if (running) {
     const spm = LENGTHS[s.len ?? 1].spm / fast;
     acc += dt;
@@ -290,6 +290,7 @@ function loop(now) {
 }
 
 function showEvent(id) {
+  sfx.pop(); buzz(20);
   const e = eventOf(id);
   const card = $('card');
   const text = typeof e.text === 'function' ? e.text(s) : e.text;
@@ -305,6 +306,7 @@ function showEvent(id) {
 }
 
 function pick(id, i) {
+  sfx.tap();
   const e = eventOf(id);
   const result = choose(s, id, i);
   store.tips = Array.from(new Set([...(store.tips || []), ...s.tips]));
@@ -321,6 +323,8 @@ function pick(id, i) {
 }
 
 function closeCard() {
+  sfx.tap();
+  setTimeout(() => { if (s && !s.pending && !s.done) startTutorial(); }, 50);
   $('card').hidden = true;
   $('card').replaceChildren();
   render();
@@ -430,6 +434,70 @@ function lenSeg() {
   }, l.name, h('br'), h('small', {}, l.note))));
 }
 
+// ── 設定 ──
+function setupSettings() {
+  const sheet = $('settings');
+  const toggle = (key, label) => h('label', { class: 'tog' }, h('span', {}, label),
+    h('input', { type: 'checkbox', id: 'pref-' + key, checked: prefs[key], onchange: e => { prefs[key] = e.target.checked; savePrefs(); sfx.tap(); } }));
+  let wipeArmed = false;
+  const draw = () => {
+    sheet.replaceChildren(h('div', { class: 'sheet' },
+      h('h2', {}, '設定'),
+      toggle('sound', '効果音'),
+      toggle('vibrate', '振動（Android）'),
+      h('p', { class: 'small left' }, '人生の長さ（いま遊んでいる人生にも効く）'),
+      h('div', { class: 'seg', id: 'lenSeg2' }, LENGTHS.map((l, i) => h('button', {
+        class: 'opt' + (i === (s ? s.len ?? 1 : store.len ?? 1) ? ' on' : ''),
+        onclick: () => { store.len = i; if (s) { s.len = i; persist(); } save(); draw(); lenSeg(); },
+      }, l.name, h('br'), h('small', {}, l.note)))),
+      isStandalone() ? null : h('button', { class: 'btn lite wide', id: 'install', onclick: async () => {
+        const r = await install();
+        if (r === 'ios') $('installNote').textContent = '下の共有ボタン（□に↑）→「ホーム画面に追加」で、アプリのように全画面で遊べます。';
+        else if (r === 'manual') $('installNote').textContent = 'ブラウザのメニューから「ホーム画面に追加」または「アプリをインストール」を選んでください。';
+      } }, 'ホーム画面に追加する'),
+      h('p', { class: 'small left', id: 'installNote' }, isStandalone() ? 'アプリとして開いています。' : 'ホーム画面に置くと、全画面で開け、通信がなくても遊べます。'),
+      h('button', { class: 'btn lite wide', onclick: () => { sheet.hidden = true; startTutorial(true); } }, '遊び方をもう一度見る'),
+      h('button', { class: 'btn lite wide danger', id: 'wipe', onclick: () => {
+        if (!wipeArmed) { wipeArmed = true; $('wipe').textContent = 'もう一度押すと、記録と家訓もすべて消えます'; return; }
+        store = {}; save(); s = null; sheet.hidden = true; $('end').hidden = true; $('title').hidden = false; titleScreen();
+      } }, 'データを消して最初から'),
+      h('button', { class: 'btn main wide', id: 'closeSettings', onclick: () => { sheet.hidden = true; } }, '閉じる'),
+      h('p', { class: 'note' }, '数字はゲーム用に単純化しています。'),
+    ));
+  };
+  for (const id of ['gear', 'gear2']) $(id)?.addEventListener('click', () => { wipeArmed = false; draw(); sheet.hidden = false; sfx.tap(); });
+}
+
+// ── はじめての説明 ──
+const TUTORIAL = [
+  ['home', '時間はひとりでに進む', '1 か月ずつ進み、出来事が来たら止まって選びます。右上で止める・速くするができます。'],
+  ['time', '1 日 24 時間の使い方', '勉強・副業・運動・遊び・家族に時間を分けます。勉強は将来の給料に、遊びはしあわせに。何かを増やすと、何かが減ります。'],
+  ['money', '家計', '毎月の手取りと出ていくお金、積立と投資の中身。「このまま続けると 65 歳でいくら」も見られます。'],
+  ['work', '仕事と事業', 'お金で時間や伸びを買ったり、屋台・ものづくり・部屋を貸すなど自分の事業を始めたりできます。'],
+];
+let tut = -1;
+function startTutorial(force = false) {
+  if (!force && store.tutorialDone) return;
+  tut = 0; paused = true; showTut();
+}
+function showTut() {
+  const box = $('coach');
+  if (tut < 0 || tut >= TUTORIAL.length) {
+    box.hidden = true; tut = -1; paused = false; store.tutorialDone = true; save();
+    tab = 'home'; buildTab(); render(); return;
+  }
+  const [t, title, text] = TUTORIAL[tut];
+  tab = t; buildTab(); render();
+  box.replaceChildren(h('div', { class: 'coachCard' },
+    h('p', { class: 'kicker' }, `遊び方 ${tut + 1} / ${TUTORIAL.length}`),
+    h('h3', {}, title), h('p', {}, text),
+    h('div', { class: 'row2' },
+      h('button', { class: 'btn lite', onclick: () => { tut = -1; showTut(); } }, 'とばす'),
+      h('button', { class: 'btn main', id: 'coachNext', onclick: () => { sfx.tap(); tut++; showTut(); } }, tut === TUTORIAL.length - 1 ? 'はじめる' : 'つぎへ'))));
+  box.hidden = false;
+  box.classList.toggle('low', t === 'home');
+}
+
 function titleScreen() {
   const r = [];
   if (store.best) r.push(`いちばん：${store.best.title}（${fmt(store.best.worth)}）`);
@@ -442,19 +510,23 @@ function titleScreen() {
 
 $('start').addEventListener('click', startNew);
 $('resume').addEventListener('click', resume);
-$('pause').addEventListener('click', () => { paused = !paused; render(); });
-$('fast').addEventListener('click', () => { fast = fast === 1 ? 3 : fast === 3 ? 10 : 1; render(); });
-$('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t) { tab = t; buildTab(); render(); } });
+$('pause').addEventListener('click', () => { paused = !paused; sfx.tap(); buzz(8); render(); });
+$('fast').addEventListener('click', () => { fast = fast === 1 ? 3 : fast === 3 ? 10 : 1; sfx.tap(); buzz(8); render(); });
+$('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t && tut < 0) { sfx.tap(); buzz(6); tab = t; buildTab(); render(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 
-try {
-  town = createScene($('town'));
-  town.setAge(22);
-} catch (e) {
-  console.warn('3D を使えないので町なしで遊ぶ', e);
+// 3D は後から読む。古い端末で読めなくても、ゲームは遊べる。
+import('./scene.js').then(m => {
+  town = m.createScene($('town'));
+  town.setAge(s ? s.age : 22);
+  if (s) render();
+}).catch(e => {
+  console.warn('3D を使えないので部屋なしで遊ぶ', e);
   $('stage').classList.add('flat');
-}
+});
 titleScreen();
+setupSettings();
+registerSW();
 requestAnimationFrame(loop);
 
-window.__life = { get s() { return s; }, advance, pick, closeCard, setPaused: v => { paused = v; render(); } };
+window.__life = { get s() { return s; }, advance, pick, closeCard, skipTutorial: () => { store.tutorialDone = true; save(); }, setPaused: v => { paused = v; render(); } };

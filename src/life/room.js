@@ -1,7 +1,7 @@
 // ホームの部屋。主人公が部屋の中を歩き、仕事・料理・食事・ひと休みをする。
 // 家族が増えると人が増え、お金と暮らしの水準で家具が増える。年をとると髪が白くなる。
-import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import * as THREE from '../../vendor/three/build/three.module.min.js';
+import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 
 const { PI, sin, cos, atan2, hypot, min, max } = Math;
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
