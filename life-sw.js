@@ -1,6 +1,6 @@
 // ライフ早回しを通信なしでも開けるようにする（life.html とその部品だけ）。
 // 先に手元の写しを返し、裏で新しい版を取りに行く。版を上げたら VERSION を変える。
-const VERSION = 'life-v1';
+const VERSION = 'life-v2';
 const FILES = [
   './life.html', './life.webmanifest',
   './src/life/main.js', './src/life/logic.js', './src/life/events.js', './src/life/app.js',

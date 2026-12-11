@@ -176,3 +176,45 @@ test('家訓を受け継ぐと収入が増え、終わりに家訓が残る', ()
   assert.ok(heirEarned(s) >= 0);
   assert.ok(Number.isFinite(project(newGame(1))));
 });
+
+import { JOBS, changeJob, canChangeJob, setOvertime, moveHouse, rentNow, fixedHours } from '../src/life/logic.js';
+
+test('転職：資格と 1 年の決まりを守り、給料と働く時間が変わる', () => {
+  const s = newGame(12); choose(s, 'first', 0);
+  assert.equal(canChangeJob(s, 'sales'), false, '入って 1 年は転職できない');
+  for (let i = 0; i < 12; i++) stepMonth(s);
+  assert.equal(canChangeJob(s, 'engineer'), false, '資格が足りない');
+  const before = budget(s).job, h0 = fixedHours(s).work;
+  assert.ok(changeJob(s, 'sales'));
+  assert.ok(budget(s).job > before);
+  assert.ok(fixedHours(s).work > h0);
+  assert.equal(canChangeJob(s, 'office'), false, '転職したらまた 1 年');
+});
+
+test('残業は給料を増やし、時間を減らす', () => {
+  const s = newGame(13); choose(s, 'first', 0);
+  const j = budget(s).job, rest = restHours(s);
+  setOvertime(s, 2);
+  assert.equal(s.overtime, 2);
+  assert.ok(budget(s).job > j * 1.19);
+  assert.equal(restHours(s), rest - 2);
+});
+
+test('引っ越すと家賃としあわせが変わる。持ち家なら家賃はない', () => {
+  const s = newGame(14); choose(s, 'first', 0);
+  s.cash = 500;
+  const r = rentNow(s), w = wellbeing(s).happy;
+  assert.ok(moveHouse(s, 3));
+  assert.ok(rentNow(s) > r && wellbeing(s).happy > w);
+  s.home = 3000;
+  assert.equal(rentNow(s), 0);
+  assert.equal(moveHouse(s, 2), false);
+});
+
+test('どの職業でも 80 歳まで数字が壊れない', () => {
+  for (const j of JOBS) {
+    const s = newGame(20); choose(s, 'first', 1); s.job = j.id; s.skills.study = 6; s.overtime = 1;
+    while (!s.done) { const y = stepMonth(s); if (y) { const ev = rollEvent(s); if (ev) choose(s, ev, 0); } }
+    for (const k of ['cash', 'fund', 'debt', 'happy', 'health']) assert.ok(Number.isFinite(s[k]) && s[k] >= 0, `${j.id} ${k}`);
+  }
+});

@@ -31,6 +31,10 @@ export function newGame(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0, heir 
     month: 0,
     skills: {},
     time: defaultTime(),
+    job: 'office',
+    jobSince: START_AGE,
+    overtime: 0,
+    house: 1,
     studyHours: 0,
     sideHours: 0,
     builds: {},
@@ -112,6 +116,61 @@ export const SKILLS = [
   { id: 'kakeibo', name: '家計の見直し', desc: lv => `生活費 -2%（いま -${Math.round((1 - 0.98 ** lv) * 100)}%）`, base: 8, grow: 1.7, max: 8 },
 ];
 
+// ── 職業 ──────────────────────────
+// pay は給料の倍率（会社員の事務 = 1）、hours は通勤を含む 1 日の時間、stress はしあわせから引かれる分、need は資格の段。
+export const JOBS = [
+  { id: 'office', name: '会社員（事務）', pay: 1, hours: 9, stress: 0, need: 0, note: 'ふつうの働き方' },
+  { id: 'public', name: '公務員', pay: 0.95, hours: 8.5, stress: -2, need: 2, note: '定時で帰りやすく、気持ちが楽' },
+  { id: 'sales', name: '営業', pay: 1.2, hours: 10, stress: 6, need: 0, note: '稼げるが、時間も気も使う' },
+  { id: 'care', name: '看護・介護', pay: 1.1, hours: 9.5, stress: 4, need: 2, note: '人の役に立つが、体力を使う', health: -0.6 },
+  { id: 'engineer', name: 'エンジニア', pay: 1.35, hours: 9.5, stress: 2, need: 3, note: '資格が活きる。在宅の日も' },
+  { id: 'free', name: 'フリーランス', pay: 1.25, hours: 8, stress: 3, need: 4, note: '時間は自由。収入は年で上下する' },
+  { id: 'manager', name: '管理職', pay: 1.7, hours: 10.5, stress: 7, need: 6, minAge: 35, note: '給料は高いが、責任も重い' },
+];
+export const jobOf = s => JOBS.find(j => j.id === s.job) || JOBS[0];
+export function canChangeJob(s, id) {
+  const j = JOBS.find(x => x.id === id);
+  if (!j || s.retired || j.id === s.job) return false;
+  if ((s.skills.study || 0) < j.need || s.age < (j.minAge || 0)) return false;
+  return s.age - (s.jobSince ?? 0) >= 1;     // 1 年はいまの仕事を続ける
+}
+export function changeJob(s, id) {
+  if (!canChangeJob(s, id)) return false;
+  const from = jobOf(s), to = JOBS.find(x => x.id === id);
+  s.salary *= to.pay / from.pay;
+  s.job = id; s.jobSince = s.age;
+  fitTime(s);
+  addLog(s, `${to.name}に転職した`);
+  return true;
+}
+// 残業：1 時間ごとに給料 +10%（残業代）。
+export const OVERTIME_MAX = 3;
+export function setOvertime(s, v) {
+  const room = restHours(s) + (s.overtime || 0);
+  s.overtime = Math.max(0, Math.min(OVERTIME_MAX, v, Math.floor(room * 2) / 2));
+  return s.overtime;
+}
+
+// ── 住まい ──────────────────────────
+// mul は家賃の倍率、room は部屋の家具の段、happy はしあわせ。持ち家なら家賃はかからない。
+export const HOUSES = [
+  { name: 'シェアハウス', mul: 0.6, room: 0, happy: -4 },
+  { name: 'ワンルーム', mul: 1, room: 0, happy: 0 },
+  { name: '1LDK', mul: 1.45, room: 1, happy: 4 },
+  { name: '広めの部屋', mul: 2.1, room: 2, happy: 7 },
+  { name: '高級マンション', mul: 3.5, room: 3, happy: 10 },
+];
+export const rentNow = s => s.home > 0 ? 0 : s.rent * HOUSES[s.house ?? 1].mul;
+export const moveCost = (s, g) => Math.round(s.rent * HOUSES[g].mul / 12 * 3 + 10);  // 敷金・礼金・引っ越し代のめやす
+export function moveHouse(s, g) {
+  if (s.home > 0 || g === (s.house ?? 1) || !HOUSES[g]) return false;
+  const c = moveCost(s, g);
+  if (s.cash < c) return false;
+  s.cash -= c; s.house = g;
+  addLog(s, `${HOUSES[g].name}に引っ越した`);
+  return true;
+}
+
 // ── 時間（1 日 24 時間） ──────────────────
 // 仕事・家事・事業の手間は決まっていて、睡眠と残りの自由時間を自分で振り分ける。
 export const WORK_HOURS = 9;    // 通勤を含む
@@ -125,7 +184,7 @@ export const ACTS = [
 export const defaultTime = () => ({ sleep: 7, study: 0, side: 0, exercise: 0.5, play: 2, family: 1 });
 const kidsSmall = s => s.kids.filter(b => s.age - b >= 0 && s.age - b < 12).length;
 export function fixedHours(s) {
-  const work = s.retired ? 0 : WORK_HOURS;
+  const work = s.retired ? 0 : jobOf(s).hours + (s.overtime || 0);
   const chores = Math.max(0.5, 2 + kidsSmall(s) * 1 - (s.skills.helper || 0) / 3);
   const business = BUILDS.reduce((a, b) => a + b.hours * (s.builds[b.id] || 0), 0);
   return { work, chores, business };
@@ -158,6 +217,9 @@ export function normalize(s) {
   if (!s.time) s.time = defaultTime();
   if (s.studyHours == null) s.studyHours = studyNeed(s.skills.study || 0);
   if (s.sideHours == null) s.sideHours = 0;
+  if (!s.job) { s.job = 'office'; s.jobSince = s.age - 1; }
+  if (s.overtime == null) s.overtime = 0;
+  if (s.house == null) s.house = 1;
   delete s.skills.side;
   fitTime(s);
   return s;
@@ -189,9 +251,10 @@ export function wellbeing(s) {
   const fam = s.married || s.partner || s.kids.length > 0;
   const busy = f.work + f.business + t.study + t.side;
   const over = Math.max(0, busy - 11);
-  const happy = STYLES[s.style].happy + (t.play - 2) * 5 + (fam ? (t.family - 1.5) * 5 : (t.family - 1) * 1.5)
+  const job = s.retired ? null : jobOf(s);
+  const happy = STYLES[s.style].happy - (job ? job.stress : 0) + (s.home > 0 ? 6 : HOUSES[s.house ?? 1].happy) + (t.play - 2) * 5 + (fam ? (t.family - 1.5) * 5 : (t.family - 1) * 1.5)
     + Math.min(rest, 4) * 1.5 - 3 - over * 3;
-  const health = (t.exercise - 0.5) * 2 + Math.min(0, t.sleep - 7) * 3 + Math.max(0, t.sleep - 7) * 0.5 - over * 0.8;
+  const health = (job?.health || 0) + (t.exercise - 0.5) * 2 + Math.min(0, t.sleep - 7) * 3 + Math.max(0, t.sleep - 7) * 0.5 - over * 0.8;
   return { happy: Math.max(5, Math.min(100, happy)), healthYear: health, over };
 }
 
@@ -218,7 +281,8 @@ const fmtPlain = n => Math.round(n) + '万円';
 export const skillCost = (sk, lv) => Math.round(sk.base * sk.grow ** lv);
 export const buildCost = (b, n) => Math.round(b.base * b.grow ** n);
 export const heirBonus = s => 1 + 0.02 * (s.heir || 0);
-export const salaryNow = s => s.retired ? 0 : s.salary * (1 + STUDY_GAIN) ** (s.skills.study || 0) * heirBonus(s) * (s.health < 30 ? 0.85 : 1);
+export const salaryNow = s => s.retired ? 0 : s.salary * (1 + STUDY_GAIN) ** (s.skills.study || 0) * heirBonus(s) * (s.health < 30 ? 0.85 : 1)
+  * (1 + 0.1 * (s.overtime || 0)) * (s.job === 'free' ? (s.freeLuck || 1) : 1);
 export const sideIncome = s => s.time ? s.time.side * 30 * 12 * sideRate(s) : 0;   // 年
 export const buildIncome = s => BUILDS.reduce((a, b) => a + b.income * (s.builds[b.id] || 0), 0) * (s.heir ? heirBonus(s) : 1);
 export const livingNow = s => s.living * STYLES[s.style].mul * 0.98 ** (s.skills.kakeibo || 0);
@@ -260,15 +324,16 @@ export function budget(s) {
   const m = x => x / 12;
   return {
     gross: m(job / 0.78), tax: m(job / 0.78 - job), job: m(job), pension: m(pension), side: m(side), build: m(bld),
-    living: m(living), rent: m(s.rent), kids: m(kids), ins: m(ins), mortgage: m(mortgage),
-    income: m(job + pension + side + bld), out: m(living + s.rent + kids + ins + mortgage),
+    living: m(living), rent: m(rentNow(s)), kids: m(kids), ins: m(ins), mortgage: m(mortgage),
+    income: m(job + pension + side + bld), out: m(living + rentNow(s) + kids + ins + mortgage),
   };
 }
 
 function yearEnd(s) {
   s.age++;
   s.month = 0;
-  if (!s.retired && s.age >= RETIRE_AGE) { s.retired = true; addLog(s, '仕事を引退した'); }
+  if (!s.retired && s.age >= RETIRE_AGE) { s.retired = true; s.overtime = 0; addLog(s, '仕事を引退した'); }
+  if (s.job === 'free') s.freeLuck = 0.8 + rnd(s) * 0.45;
   if (!s.retired && s.age < 50) s.salary *= 1.02;
   s.living *= 1.01;  // 物価は少しずつ上がる
   if (s.boom > 0) s.boom--;

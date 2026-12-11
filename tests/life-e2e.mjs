@@ -56,9 +56,15 @@ try {
     const st0 = await p.evaluate(() => window.__life.s.time.study);
     await p.click('[data-row="study"] .stp[data-d="0.5"]');
     if (await p.evaluate(() => window.__life.s.time.study) !== st0 + 0.5) fail('勉強の時間を増やせる');
-    if (!/次の資格まで/.test(await p.textContent('[data-row="study"] small'))) fail('勉強の見返りが数字で出る');
+    if (!/次の資格まで/.test(await p.textContent('[data-row="study"] .chips'))) fail('勉強の見返りが数字で出る');
+    await p.click('[data-row="study"] .slider').catch(() => {});
+    await p.click('.presets .chip');
+    if (await p.evaluate(() => window.__life.s.time.study) !== 0.5) fail('おすすめの配分を選べる');
+    await p.click('#tabs [data-tab="money"]');
+    if (!(await p.$('[data-house="2"] .buy'))) fail('住まいを選べる');
     await p.click('#tabs [data-tab="work"]');
     if (!(await p.$('#job small'))) fail('いまの仕事が出る');
+    if (!(await p.$('[data-job="sales"] .buy:disabled'))) fail('入って 1 年は転職できない');
     await p.click('[data-skill="kakeibo"] .buy');
     if (await p.evaluate(() => window.__life.s.skills.kakeibo) !== 1) fail('家計の見直しを買える');
     await p.click('[data-build="stall"] .buy');
