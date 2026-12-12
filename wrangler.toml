@@ -1,0 +1,11 @@
+# Cloudflare Pages（nazohako）の設定。これがあるとダッシュボードの同じ項目より優先される。
+# 秘密の値（STATS_KEY など）はここに書かない。
+name = "nazohako"
+pages_build_output_dir = "."
+compatibility_date = "2026-12-01"
+
+# ライフ早回しのアクセス解析（functions/api/ev.js・stats.js）が使う D1
+[[d1_databases]]
+binding = "LIFE_DB"
+database_name = "lifehaya"
+database_id = "4a2408df-492c-46d7-9fc7-e0f985247726"
