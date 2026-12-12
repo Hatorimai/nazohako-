@@ -106,6 +106,42 @@ try {
     if (errs.length) fail(vp.width + ' のエラー: ' + errs.join(' / '));
     await p.close();
   }
+  // アクセス解析：?track=1 のときだけ /api/ev に送る。オフにすると止まり、ためた分も消える。
+  {
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await p.route(/fonts\.(googleapis|gstatic)/, r => r.abort());
+    const got = [];
+    let ctx = null;
+    await p.route('**/api/ev', async r => { const b = JSON.parse(r.request().postData()); if (b.ctx) ctx = b.ctx; got.push(...b.ev); await r.fulfill({ status: 204 }); });
+    await p.goto(`http://localhost:${port}/life.html?track=1`);
+    await p.evaluate(() => localStorage.clear());
+    await p.reload();
+    await p.evaluate(() => window.__life.skipTutorial());
+    await p.click('#start');
+    await p.click('#card .choice');
+    await p.click('#next');
+    await p.click('#tabs [data-tab="work"]');
+    await p.evaluate(() => { window.__life.setPaused(true); window.__life.advance(30); });
+    await p.evaluate(() => import('./src/life/track.js').then(m => m.flush()));
+    await p.waitForTimeout(300);
+    const names = new Set(got.map(e => e.n));
+    for (const n of ['open', 'start', 'event', 'pick', 'tab', 'year']) if (!names.has(n)) fail('解析の出来事が送られる: ' + n + '（届いたもの ' + [...names].join(',') + '）');
+    if (!ctx || !ctx.vw || !ctx.os) fail('端末の大まかな情報が 1 回送られる');
+    const y = got.find(e => e.n === 'year');
+    if (!y || typeof y.age !== 'number' || typeof y.d.salary !== 'number' || !y.d.t) fail('1 年ごとの様子に年齢・給料・時間の配分が入る');
+    if (JSON.stringify(got).includes('@')) fail('メールのようなものを送らない');
+    const before = got.length;
+    await p.click('#gear');
+    await p.click('#pref-stats');
+    await p.click('#closeSettings');
+    await p.evaluate(() => window.__life.advance(12));
+    await p.evaluate(() => import('./src/life/track.js').then(m => m.flush()));
+    await p.waitForTimeout(300);
+    const after = got.slice(before).map(e => e.n);
+    if (after[after.length - 1] !== 'stats_off' || after.includes('year')) fail('オフにしたら送らない（届いた ' + after.join(',') + '）');
+    if (await p.evaluate(() => localStorage.getItem('lifehaya:q'))) fail('オフにしたらためた分も消える');
+    await p.close();
+  }
   if (!process.exitCode) console.log('OK: ライフ早回しの通し');
 } finally {
   await browser.close();

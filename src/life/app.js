@@ -3,7 +3,7 @@
 
 const KEY = 'lifehaya:prefs';
 export const prefs = (() => {
-  try { return { sound: true, vibrate: true, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { sound: true, vibrate: true }; }
+  try { return { sound: true, vibrate: true, stats: true, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { sound: true, vibrate: true, stats: true }; }
 })();
 export const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* 保存できなくても動く */ } };
 

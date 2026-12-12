@@ -58,3 +58,11 @@ RPG に寄せた版。夜の街道で箱を背負った相手と戦い、奪っ�
 - テスト：`npm test`（計算）、`npm run test:life`（通し。390・320・1280 の幅）
 - アプリらしさ：ホーム画面に追加できる（`life.webmanifest`・アイコン）、`life-sw.js` で通信なしでも開ける（ファイルを変えて出すときは `VERSION` を上げる。手元とテストでは `?sw=1` のときだけ使う）、効果音（その場で合成）と振動、設定（音・振動・人生の長さ・データ消去）、はじめての説明 4 枚（`src/life/app.js`）
 - 古い iOS 向けに importmap を使わない（three は相対パス、3D は後から読み、読めなくてもゲームは遊べる）
+
+## ライフ早回しのアクセス解析
+
+- ゲーム側：`src/life/track.js`。出来事を端末にためて 15 秒ごと・画面を離れるときに `/api/ev` へまとめて送る。名前・メール・IP・自由入力は送らない。端末ごとのでたらめな番号で人を区別する。設定の「遊び方の数字を送る」で止められる（止めるとためた分も消す）。手元（localhost）では `?track=1` のときだけ送る。
+- 受け取り口：`functions/api/ev.js`（Cloudflare Pages Functions）。保存先は D1、バインド名 `LIFE_DB`。表は最初の書き込みで作る。バインドが無いあいだは受け取って捨てる（204）。
+- 集計：`/api/stats?key=<STATS_KEY>`（JSON）、生データは `&export=ev`（または `sess`）と `&since=YYYY-MM-DD` で CSV。`STATS_KEY` が無ければ 404。
+- Cloudflare の設定（1 回だけ）：D1 で `lifehaya` を作る → Pages の nazohako → 設定 → バインディングで D1 を `LIFE_DB` として足す → 変数とシークレットに `STATS_KEY`（長いでたらめな文字）を足す → 次の公開から効く。
+- テスト：`npm test`（受け取り口・集計）、`npm run test:life`（送る・止める）。
